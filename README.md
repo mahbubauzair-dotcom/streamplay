@@ -65,6 +65,27 @@ require a specific `User-Agent`/`Referer`. `/api/stream-proxy` rewrites every
 manifest so all child playlists, segments and AES keys flow back through the
 relay, while target hosts are restricted to the dataset allowlist.
 
+## Optional: Supabase — community stream-health votes
+
+Viewers can report whether a stream currently **works** or is **broken**
+(👍/👎 on the watch page), with a live "% working · N reports" meter. The
+feature activates automatically once wired — before that, it simply never
+renders (graceful degradation).
+
+1. Create a free project at [supabase.com](https://supabase.com)
+2. Run `supabase/schema.sql` once in **Dashboard → SQL Editor** (idempotent)
+3. Set server-side env vars (never exposed to the browser):
+
+   ```
+   SUPABASE_URL=https://<project-ref>.supabase.co
+   SUPABASE_ANON_KEY=<anon public key>
+   ```
+
+Only the public `anon` key is used — Row-Level Security (see `supabase/schema.sql`)
+constrains it to insert/select on the `stream_votes` table. The app talks to
+Supabase exclusively through `/api/health` (GET summary, POST vote), which also
+applies lightweight per-device rate limiting.
+
 ## Stack
 
 Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · shadcn/ui · hls.js ·

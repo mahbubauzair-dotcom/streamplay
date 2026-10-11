@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { VideoPlayer } from "@/components/tv/video-player"
 import { ChannelRail } from "@/components/tv/channel-rail"
 import { ChannelLogo } from "@/components/tv/channel-logo"
+import { SignalCheck } from "@/components/tv/signal-check"
 import { useCatalogLookups, useRail } from "@/hooks/use-catalog"
 import { fetchChannel } from "@/lib/api"
 import { navigate } from "@/lib/router"
@@ -104,6 +105,9 @@ export function ViewWatch({ id }: { id: string }) {
       {channel && (
         <div className="rise-in space-y-6">
           <VideoPlayer channel={channel} />
+
+          {/* community signal health (renders only when Supabase is wired) */}
+          <SignalCheck channelId={channel.id} />
 
           {/* channel info */}
           <div className="flex flex-wrap items-start gap-5 rounded-2xl glass p-5 md:p-6">
