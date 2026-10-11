@@ -39,6 +39,10 @@ drop policy if exists "anon can update votes" on public.stream_votes;
 create policy "anon can update votes" on public.stream_votes
   for update to anon using (true) with check (true);
 
+drop policy if exists "anon can delete votes" on public.stream_votes;
+create policy "anon can delete votes" on public.stream_votes
+  for delete to anon using (true);
+
 -- 3) Housekeeping: keep the table tidy (optional cron via Supabase
 --    Dashboard → Database → Cron, or just leave rows — they're tiny)
 -- select cron.schedule('stream-votes-prune', '0 3 * * *', $$

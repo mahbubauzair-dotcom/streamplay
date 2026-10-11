@@ -42,7 +42,10 @@ async function countVotes(channelId: string, vote: "up" | "down"): Promise<numbe
     tableMissingUntil = Date.now() + PROBE_TTL_MS
     return -1
   }
-  if (!res.ok) return -1
+  if (!res.ok) {
+    console.error(`[health] count failed ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`)
+    return -2
+  }
   const range = res.headers.get("content-range") // e.g. "0-0/42" or "*/0"
   const total = range?.split("/")[1]
   return total === "*" ? 0 : Number(total ?? 0)
@@ -67,8 +70,11 @@ async function upsertVote(
   channelId: string,
   deviceId: string,
   vote: "up" | "down"
-): Promise<boolean> {
-  const url = `${SUPABASE_URL}/rest/v1/${TABLE}`
+): Promise<"ok" | "missing" | "error"> {
+  // on_conflict must name the (channel_id, device_id) unique constraint —
+  // without it PostgREST upserts against the primary key and a re-vote
+  // from the same device 409s.
+  const url = `${SUPABASE_URL}/rest/v1/${TABLE}?on_conflict=channel_id,device_id`
   const res = await fetch(url, {
     method: "POST",
     headers: headers({ Prefer: "resolution=merge-duplicates", Accept: "application/json" }),
@@ -77,9 +83,13 @@ async function upsertVote(
   })
   if (res.status === 404) {
     tableMissingUntil = Date.now() + PROBE_TTL_MS
-    return false
+    return "missing"
   }
-  return res.ok || res.status === 201
+  if (!res.ok && res.status !== 201) {
+    console.error(`[health] upsert failed ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`)
+    return "error"
+  }
+  return "ok"
 }
 
 /* ---------------- in-memory anti-spam (per instance) ---------------- */
@@ -119,7 +129,10 @@ export async function GET(request: Request) {
   if (Date.now() < tableMissingUntil) return NextResponse.json({ enabled: false })
 
   const [up, down] = await Promise.all([countVotes(channel, "up"), countVotes(channel, "down")])
-  if (up < 0 || down < 0) return NextResponse.json({ enabled: false })
+  if (up === -1 || down === -1) return NextResponse.json({ enabled: false })
+  if (up === -2 || down === -2) {
+    return NextResponse.json({ error: "health backend unavailable" }, { status: 502 })
+  }
 
   const my = device ? await myVote(channel, device) : null
   return NextResponse.json(
@@ -159,8 +172,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ enabled: false }, { status: 501 })
   }
 
-  const ok = await upsertVote(channel, device, vote)
-  if (!ok) return NextResponse.json({ enabled: false }, { status: 501 })
+  const result = await upsertVote(channel, device, vote)
+  if (result === "missing") return NextResponse.json({ enabled: false }, { status: 501 })
+  if (result === "error") {
+    return NextResponse.json({ error: "could not record vote" }, { status: 502 })
+  }
 
   const [up, down] = await Promise.all([countVotes(channel, "up"), countVotes(channel, "down")])
   if (up < 0 || down < 0) return NextResponse.json({ ok: true })
