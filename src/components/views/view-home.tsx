@@ -2,6 +2,7 @@
 
 import { Activity, BadgeCheck, Globe2, Radio } from "lucide-react"
 import { HeroCarousel } from "@/components/tv/hero-carousel"
+import { CountrySection } from "@/components/tv/country-grid"
 import { ChannelRail } from "@/components/tv/channel-rail"
 import { useChannelList, useCatalogLookups, useRail } from "@/hooks/use-catalog"
 import { useStreamPlay } from "@/lib/store"
@@ -39,6 +40,8 @@ export function ViewHome() {
       {featured === null && <HeroSkeleton />}
 
       <div className="mx-auto max-w-7xl space-y-9 px-5 pt-10 md:px-8">
+        {meta && meta.countries.length > 0 && <CountrySection countries={meta.countries} />}
+
         {recentChannels && recentChannels.length > 0 && (
           <ChannelRail
             title="Continue watching"

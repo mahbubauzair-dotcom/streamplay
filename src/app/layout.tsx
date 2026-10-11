@@ -23,8 +23,14 @@ const poppins = localFont({
   display: "swap",
 });
 
+// Resolve the public base URL across environments: explicit env var wins,
+// then Vercel's auto-injected VERCEL_URL, then localhost for local dev.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   title: "StreamPlay — Watch • Explore • Enjoy",
   description:
     "A cinematic streaming experience for 10,000+ free live television channels from around the world, powered by the iptv-org and Free-TV open catalogs.",

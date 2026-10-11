@@ -16,7 +16,7 @@ resilient playback engine.
 
 | Area | Details |
 | --- | --- |
-| **Home** | Auto-rotating hero of 10 hand-picked featured channels, rails for Trending, Free-TV Verified, 7 genres, daily shuffle, continue-watching, mission-control stats band |
+| **Home** | Auto-rotating hero of 10 hand-picked featured channels, **Browse-by-country section** (179 countries & regions, live search, one tap into a filtered grid), rails for Trending, Free-TV Verified, 7 genres, daily shuffle, continue-watching, mission-control stats band |
 | **Browse** | Live search, country selector (179), 29 category chips, sort (top-ranked / A-Z / shuffle), verified-only toggle, load-more pagination, deep-linkable URL state |
 | **Watch** | Custom HLS player (hls.js) with **multi-source auto-failover**, adaptive quality menu, source switcher, PiP, fullscreen, keyboard shortcuts (`space`, `m`, `f`, `↑`/`↓`) |
 | **Resilience** | Per-channel attempt chain: https direct → secure relay → next source. Relay routes around CORS, mixed-content and UA/referrer requirements |
@@ -85,6 +85,29 @@ Only the public `anon` key is used — Row-Level Security (see `supabase/schema.
 constrains it to insert/select on the `stream_votes` table. The app talks to
 Supabase exclusively through `/api/health` (GET summary, POST vote), which also
 applies lightweight per-device rate limiting.
+
+## Deploy to Vercel
+
+StreamPlay is a zero-config Vercel deploy — the catalog ships with the repo and
+the HLS relay runs on serverless functions out of the box (`data/*.json` is
+bundled into the functions via `outputFileTracingIncludes`).
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fworlddollarquest-dev%2Fstreamplay&project-name=streamplay&env=SUPABASE_URL%2CSUPABASE_ANON_KEY)
+
+**Environment variables** (Dashboard → Project → Settings → Environment Variables):
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `SUPABASE_URL` | optional | `https://<project-ref>.supabase.co` — enables stream-health voting |
+| `SUPABASE_ANON_KEY` | optional | Supabase **anon public** key (server-side only, never shipped to the browser) |
+| `NEXT_PUBLIC_SITE_URL` | optional | Your production URL — makes OpenGraph images absolute. Falls back to Vercel's auto `VERCEL_URL` if unset |
+
+The app deploys and plays fine with **no** env vars at all — the Supabase pair
+merely switches on the community voting widget. After adding them, redeploy
+once (Deployments → ⋯ → Redeploy) and voting is live.
+
+Prefer the CLI? `npm i -g vercel && vercel --prod` from the repo root does the
+same thing.
 
 ## Stack
 
