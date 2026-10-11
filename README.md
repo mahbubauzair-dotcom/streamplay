@@ -92,7 +92,7 @@ StreamPlay is a zero-config Vercel deploy — the catalog ships with the repo an
 the HLS relay runs on serverless functions out of the box (`data/*.json` is
 bundled into the functions via `outputFileTracingIncludes`).
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fworlddollarquest-dev%2Fstreamplay&project-name=streamplay&env=SUPABASE_URL%2CSUPABASE_ANON_KEY)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fmahbubauzair-dotcom%2Fstreamplay&project-name=streamplay&env=SUPABASE_URL%2CSUPABASE_ANON_KEY)
 
 **Environment variables** (Dashboard → Project → Settings → Environment Variables):
 
