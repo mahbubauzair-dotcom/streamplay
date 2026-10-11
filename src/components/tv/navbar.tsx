@@ -1,14 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Clapperboard, Heart, Home, LayoutGrid, MonitorPlay, Search, Shuffle } from "lucide-react"
+import { Clapperboard, Heart, Home, MonitorPlay, Search, Shuffle, Tv } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { navigate, useHashRoute } from "@/lib/router"
 import { useStreamPlay } from "@/lib/store"
 
 const LINKS = [
   { name: "home", label: "Home", href: "#/", icon: Home },
-  { name: "browse", label: "Browse", href: "#/browse", icon: LayoutGrid },
+  { name: "livetv", label: "Live TV", href: "#/browse", icon: Tv, live: true },
   { name: "movies", label: "Movies", href: "#/movies", icon: Clapperboard },
   { name: "series", label: "Series", href: "#/series", icon: MonitorPlay },
   { name: "favorites", label: "Favorites", href: "#/favorites", icon: Heart },
@@ -39,7 +39,7 @@ export function Navbar() {
 
   const activeName =
     route.name === "watch"
-      ? "browse"
+      ? "livetv"
       : route.name === "movie"
         ? "movies"
         : route.name === "show"
@@ -89,6 +89,12 @@ export function Navbar() {
             >
               <Icon className="h-4 w-4" />
               <span className="hidden sm:inline">{label}</span>
+              {name === "livetv" && (
+                <span className="relative -ml-0.5 flex h-1.5 w-1.5" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-rose-500" />
+                </span>
+              )}
               {name === "favorites" && favCount > 0 && (
                 <span className="ml-0.5 rounded-full bg-rose-500/25 px-1.5 py-px font-mono text-[10px] text-rose-300">
                   {favCount}
