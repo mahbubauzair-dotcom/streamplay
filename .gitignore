@@ -76,4 +76,8 @@ tests/
 !.env.example
 
 # --- Zeo VOD raw artifacts (regenerate with scripts/build_zeo_db.py) ---
-data/zeo/
+# Raw db (58MB) and playlist (160MB) stay out of git; the ~16MB .gz snapshot is
+# committed so git-based Vercel deploys can materialize the db at build time
+# (see scripts/ensure-zeodb.mjs).
+data/zeo/*
+!data/zeo/zeo.db.gz
