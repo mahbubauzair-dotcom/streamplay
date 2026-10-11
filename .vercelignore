@@ -1,0 +1,11 @@
+# Exclude bulky local artifacts from CLI deployments (zeo.db must ship!)
+data/zeo/playlist_plus.m3u
+upload/
+download/
+tool-results/
+repo-analysis/
+skills/
+scripts/brand_probe/
+*.log
+dev.log
+server.log

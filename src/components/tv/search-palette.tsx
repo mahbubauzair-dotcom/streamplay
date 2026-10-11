@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { Dices, LayoutGrid, Tv } from "lucide-react"
+import { Dices, Film, LayoutGrid, MonitorPlay, Tv } from "lucide-react"
 import { fetchChannels } from "@/lib/api"
+import { fetchVodMovies, fetchVodSeries } from "@/lib/vod"
 import { navigate } from "@/lib/router"
 import { flagFromCode } from "@/lib/visuals"
 import { useStreamPlay } from "@/lib/store"
 import type { ChannelListItem } from "@/lib/types"
+import type { VodMovie, VodSeries } from "@/lib/vod"
 
 const RECENT_SEARCH_KEY = "streamplay:recent-searches"
 const LEGACY_RECENT_SEARCH_KEY = "orbit:recent-searches"
@@ -18,6 +20,7 @@ export function SearchPalette() {
   const meta = useStreamPlay((s) => s.meta)
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<{ for: string; items: ChannelListItem[] } | null>(null)
+  const [vodResults, setVodResults] = useState<{ for: string; movies: VodMovie[]; series: VodSeries[] } | null>(null)
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
     typeof window === "undefined" ? [] : readRecentSearches()
   )
@@ -37,12 +40,25 @@ export function SearchPalette() {
       } catch {
         /* aborted */
       }
+      try {
+        const [movies, series] = await Promise.all([
+          fetchVodMovies({ q, limit: 5, signal: abort.current.signal }),
+          fetchVodSeries({ q, limit: 5, signal: abort.current.signal }),
+        ])
+        setVodResults({ for: q, movies: movies.items, series: series.items })
+      } catch {
+        /* aborted / vod unavailable */
+      }
     }, 250)
     return () => clearTimeout(t)
   }, [query])
 
   const visibleResults =
     query.trim().length >= 2 && results?.for === query.trim() ? results.items : null
+  const visibleVod =
+    query.trim().length >= 2 && vodResults?.for === query.trim() ? vodResults : null
+  const vodEmpty =
+    visibleVod && visibleVod.movies.length === 0 && visibleVod.series.length === 0
 
   const go = (hash: string) => {
     setOpen(false)
@@ -67,13 +83,51 @@ export function SearchPalette() {
   return (
     <CommandDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery("") }} shouldFilter={false}>
       <CommandInput
-        placeholder="Search 10,000+ channels…"
+        placeholder="Search channels, movies, series…"
         value={query}
         onValueChange={setQuery}
       />
       <CommandList className="elegant-scroll">
-        {query.trim().length >= 2 && visibleResults && visibleResults.length === 0 && (
-          <CommandEmpty>No channels found for “{query}”.</CommandEmpty>
+        {query.trim().length >= 2 && visibleResults && visibleResults.length === 0 && vodEmpty && (
+          <CommandEmpty>No results for “{query}”.</CommandEmpty>
+        )}
+
+        {visibleVod && visibleVod.series.length > 0 && (
+          <CommandGroup heading="Series">
+            {visibleVod.series.map((s) => (
+              <CommandItem
+                key={`s-${s.id}`}
+                value={`sv-${s.id}`}
+                onSelect={() => go(`#/show/${s.id}`)}
+                className="gap-3"
+              >
+                <MonitorPlay className="h-4 w-4 text-muted-foreground" />
+                <span className="truncate">{s.name}</span>
+                <span className="ml-auto font-mono text-[10px] uppercase text-muted-foreground">
+                  {s.eps} eps
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
+        {visibleVod && visibleVod.movies.length > 0 && (
+          <CommandGroup heading="Movies">
+            {visibleVod.movies.map((m) => (
+              <CommandItem
+                key={`m-${m.id}`}
+                value={`mv-${m.id}`}
+                onSelect={() => go(`#/movie/${m.id}`)}
+                className="gap-3"
+              >
+                <Film className="h-4 w-4 text-muted-foreground" />
+                <span className="truncate">{m.name}</span>
+                <span className="ml-auto font-mono text-[10px] uppercase text-muted-foreground">
+                  {[m.year, m.lang].filter(Boolean).join(" · ")}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
         )}
 
         {visibleResults && visibleResults.length > 0 && (
@@ -122,6 +176,14 @@ export function SearchPalette() {
               <CommandItem value="action-browse" onSelect={() => go("#/browse")}>
                 <LayoutGrid className="h-4 w-4" />
                 Browse all channels
+              </CommandItem>
+              <CommandItem value="action-movies" onSelect={() => go("#/movies")}>
+                <Film className="h-4 w-4" />
+                Browse movies
+              </CommandItem>
+              <CommandItem value="action-series" onSelect={() => go("#/series")}>
+                <MonitorPlay className="h-4 w-4" />
+                Browse series
               </CommandItem>
               <CommandItem value="action-random" onSelect={randomChannel}>
                 <Dices className="h-4 w-4" />

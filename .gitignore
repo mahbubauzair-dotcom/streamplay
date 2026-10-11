@@ -74,3 +74,6 @@ tests/
 
 # allow example env
 !.env.example
+
+# --- Zeo VOD raw artifacts (regenerate with scripts/build_zeo_db.py) ---
+data/zeo/

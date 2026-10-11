@@ -1,0 +1,254 @@
+// Server-side Zeo VOD data layer (movies / series / episodes).
+// Backed by data/zeo/zeo.db (SQLite, read-only) built by scripts/build_zeo_db.py.
+//
+// Credentials NEVER live in the DB — only numeric stream ids + container ext.
+// Stream URLs are constructed server-side from ZEO_* env vars in /api/zeo/vod.
+import "server-only"
+import Database from "better-sqlite3"
+import path from "path"
+
+const DB_PATH = path.join(process.cwd(), "data", "zeo", "zeo.db")
+
+const globalForZeo = globalThis as unknown as { __streamPlayZeo?: Database.Database }
+
+function load(): Database.Database {
+  if (globalForZeo.__streamPlayZeo) return globalForZeo.__streamPlayZeo
+  const db = new Database(DB_PATH, { readonly: true, fileMustExist: true })
+  db.pragma("query_only = 1")
+  db.pragma("cache_size = -16000") // ~16 MB page cache
+  globalForZeo.__streamPlayZeo = db
+  return db
+}
+
+// ---------- row shapes ----------
+
+export interface VodMovieRow {
+  id: number
+  name: string
+  year: number | null
+  quality: string | null
+  lang: string | null
+  cat: string
+  ext: string
+  logo: string
+}
+
+export interface VodSeriesRow {
+  id: number
+  name: string
+  year: number | null
+  langs: string | null
+  eps: number
+  logo: string
+}
+
+export interface VodEpisodeRow {
+  id: number
+  sid: number
+  season: number
+  episode: number | null
+  label: string | null
+  lang: string | null
+  ext: string
+}
+
+export interface VodMetaCounts {
+  movies: number
+  series: number
+  episodes: number
+  cats: { name: string; count: number }[]
+  langs: { code: string; count: number }[]
+}
+
+// ---------- helpers ----------
+
+function escapeLike(q: string): string {
+  return q.replace(/[\\%_]/g, (c) => `\\${c}`)
+}
+
+// The upstream titles occasionally contain junk "years" (2086, 2042 …).
+// Anything beyond next year is not a real release year — null it out.
+const MAX_PLAUSIBLE_YEAR = new Date().getUTCFullYear() + 1
+
+function saneYear(year: number | null): number | null {
+  if (year == null || year < 1900 || year > MAX_PLAUSIBLE_YEAR) return null
+  return year
+}
+
+function movieWhere(q?: string, cat?: string, lang?: string): { sql: string; args: unknown[] } {
+  const clauses: string[] = []
+  const args: unknown[] = []
+  if (q) {
+    clauses.push("sort LIKE ? ESCAPE '\\'")
+    args.push(`%${escapeLike(q.trim().toLowerCase())}%`)
+  }
+  if (cat) {
+    clauses.push("cat = ?")
+    args.push(cat)
+  }
+  if (lang) {
+    clauses.push("lang = ?")
+    args.push(lang)
+  }
+  return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", args }
+}
+
+// One row per distinct (title, year): prefer mp4 > mkv > other, EN dubs first,
+// posters when available. Keeps the grid clean while every version stays playable.
+const DEDUPE_RANK = `
+  ROW_NUMBER() OVER (
+    PARTITION BY sort, year
+    ORDER BY CASE ext WHEN 'mp4' THEN 0 WHEN 'mkv' THEN 1 ELSE 2 END,
+             CASE lang WHEN 'EN' THEN 0 ELSE 1 END,
+             CASE WHEN logo != '' THEN 0 ELSE 1 END,
+             id DESC
+  )`
+
+export function queryMovies(params: {
+  q?: string
+  cat?: string
+  lang?: string
+  sort?: string
+  page?: number
+  limit?: number
+}): { items: VodMovieRow[]; total: number; page: number; limit: number } {
+  const db = load()
+  const page = Math.max(1, params.page ?? 1)
+  const limit = Math.min(120, Math.max(1, params.limit ?? 48))
+  const { sql, args } = movieWhere(params.q, params.cat, params.lang)
+
+  const total = (
+    db.prepare(`SELECT COUNT(*) AS c FROM (SELECT 1 FROM movies ${sql} GROUP BY sort, year)`).get(...args) as { c: number }
+  ).c
+
+  // junk years (2086…) must not float to the top of "newest" — sort on the
+  // sanitized value; SQL mirrors the JS sanitizer
+  const saneExpr = `CASE WHEN year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} THEN year ELSE NULL END`
+
+  let order = `${saneExpr} IS NULL, ${saneExpr} DESC, name ASC` // newest first
+  if (params.sort === "az") order = "name ASC"
+  else if (params.sort === "za") order = "name DESC"
+  else if (params.sort === "oldest") order = `${saneExpr} IS NULL, ${saneExpr} ASC, name ASC`
+
+  const rows = (
+    db
+      .prepare(
+        `WITH pool AS (
+           SELECT id, name, year, quality, lang, cat, ext, logo, ${DEDUPE_RANK} AS rn
+           FROM movies ${sql}
+         )
+         SELECT id, name, year, quality, lang, cat, ext, logo FROM pool
+         WHERE rn = 1
+         ORDER BY ${order}
+         LIMIT ? OFFSET ?`
+      )
+      .all(...args, limit, (page - 1) * limit) as VodMovieRow[]
+  ).map((r) => ({ ...r, year: saneYear(r.year) }))
+
+  return { items: rows, total, page, limit }
+}
+
+export function getMovie(id: number): VodMovieRow | null {
+  const row = load()
+    .prepare(`SELECT id, name, year, quality, lang, cat, ext, logo FROM movies WHERE id = ?`)
+    .get(id) as VodMovieRow | undefined
+  return row ? { ...row, year: saneYear(row.year) } : null
+}
+
+export function querySeries(params: {
+  q?: string
+  lang?: string
+  sort?: string
+  page?: number
+  limit?: number
+}): { items: VodSeriesRow[]; total: number; page: number; limit: number } {
+  const db = load()
+  const page = Math.max(1, params.page ?? 1)
+  const limit = Math.min(120, Math.max(1, params.limit ?? 48))
+  const clauses: string[] = []
+  const args: unknown[] = []
+  if (params.q) {
+    clauses.push("name LIKE ? ESCAPE '\\'")
+    args.push(`%${escapeLike(params.q.trim().toLowerCase())}%`)
+  }
+  if (params.lang) {
+    clauses.push("(',' || langs || ',') LIKE ?")
+    args.push(`%,${params.lang},%`)
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""
+
+  const total = (db.prepare(`SELECT COUNT(*) AS c FROM series ${where}`).get(...args) as { c: number }).c
+
+  let order = "name ASC"
+  if (params.sort === "largest") order = "eps DESC, name ASC"
+  else if (params.sort === "newest")
+    order = `CASE WHEN year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} THEN year ELSE NULL END IS NULL, CASE WHEN year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} THEN year ELSE NULL END DESC, name ASC`
+
+  const rows = (
+    (db
+      .prepare(`SELECT id, name, year, langs, eps, logo FROM series ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
+      .all(...args, limit, (page - 1) * limit) as VodSeriesRow[])
+  ).map((r) => ({ ...r, year: saneYear(r.year) }))
+
+  return { items: rows, total, page, limit }
+}
+
+export interface VodSeriesDetail {
+  series: VodSeriesRow
+  seasons: { season: number; eps: number }[]
+  episodes: VodEpisodeRow[]
+}
+
+export function getSeriesDetail(id: number): VodSeriesDetail | null {
+  const db = load()
+  const series = db
+    .prepare(`SELECT id, name, year, langs, eps, logo FROM series WHERE id = ?`)
+    .get(id) as VodSeriesRow | undefined
+  if (!series) return null
+  const seasons = db
+    .prepare(`SELECT season, COUNT(*) AS eps FROM episodes WHERE sid = ? GROUP BY season ORDER BY season`)
+    .all(id) as { season: number; eps: number }[]
+  const episodes = db
+    .prepare(
+      `SELECT id, sid, season, episode, label, lang, ext FROM episodes
+       WHERE sid = ? ORDER BY season, episode IS NULL, episode, id`
+    )
+    .all(id) as VodEpisodeRow[]
+  return { series: { ...series, year: saneYear(series.year) }, seasons, episodes }
+}
+
+export function getEpisode(id: number): VodEpisodeRow | null {
+  const row = load()
+    .prepare(`SELECT id, sid, season, episode, label, lang, ext FROM episodes WHERE id = ?`)
+    .get(id) as VodEpisodeRow | undefined
+  return row ?? null
+}
+
+export function getZeoMeta(): VodMetaCounts {
+  const db = load()
+  const movies = (db.prepare(`SELECT COUNT(*) AS c FROM movies`).get() as { c: number }).c
+  const series = (db.prepare(`SELECT COUNT(*) AS c FROM series`).get() as { c: number }).c
+  const episodes = (db.prepare(`SELECT COUNT(*) AS c FROM episodes`).get() as { c: number }).c
+  const cats = db
+    .prepare(`SELECT cat AS name, COUNT(*) AS count FROM movies GROUP BY cat ORDER BY count DESC`)
+    .all() as { name: string; count: number }[]
+  const langs = db
+    .prepare(`SELECT lang AS code, COUNT(*) AS count FROM movies WHERE lang IS NOT NULL GROUP BY lang ORDER BY count DESC`)
+    .all() as { code: string; count: number }[]
+  return { movies, series, episodes, cats, langs }
+}
+
+// ---------- stream resolution (used by /api/zeo/vod) ----------
+
+export function resolveVodStream(
+  kind: "movie" | "ep",
+  id: number
+): { ext: string } | null {
+  const db = load()
+  if (kind === "movie") {
+    const row = db.prepare(`SELECT ext FROM movies WHERE id = ?`).get(id) as { ext: string } | undefined
+    return row ?? null
+  }
+  const row = db.prepare(`SELECT ext FROM episodes WHERE id = ?`).get(id) as { ext: string } | undefined
+  return row ?? null
+}

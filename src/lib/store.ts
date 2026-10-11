@@ -10,6 +10,10 @@ export type Route =
   | { name: "browse"; params: BrowseQuery }
   | { name: "watch"; id: string }
   | { name: "favorites" }
+  | { name: "movies"; params: MoviesQuery }
+  | { name: "series"; params: SeriesQuery }
+  | { name: "movie"; id: string }
+  | { name: "show"; id: string; play: string }
 
 export interface BrowseQuery {
   q: string
@@ -17,6 +21,19 @@ export interface BrowseQuery {
   category: string
   sort: string
   verified: boolean
+}
+
+export interface MoviesQuery {
+  q: string
+  cat: string
+  lang: string
+  sort: string
+}
+
+export interface SeriesQuery {
+  q: string
+  lang: string
+  sort: string
 }
 
 export function parseHash(hash: string): Route {
@@ -40,6 +57,35 @@ export function parseHash(hash: string): Route {
     }
   }
   if (pathPart === "/favorites") return { name: "favorites" }
+  if (pathPart === "/movies") {
+    return {
+      name: "movies",
+      params: {
+        q: sp.get("q") ?? "",
+        cat: sp.get("cat") ?? "",
+        lang: sp.get("lang") ?? "",
+        sort: sp.get("sort") ?? "newest",
+      },
+    }
+  }
+  if (pathPart === "/series") {
+    return {
+      name: "series",
+      params: {
+        q: sp.get("q") ?? "",
+        lang: sp.get("lang") ?? "",
+        sort: sp.get("sort") ?? "az",
+      },
+    }
+  }
+  if (pathPart.startsWith("/movie/")) {
+    const id = decodeURIComponent(pathPart.slice("/movie/".length))
+    if (id) return { name: "movie", id }
+  }
+  if (pathPart.startsWith("/show/")) {
+    const id = decodeURIComponent(pathPart.slice("/show/".length))
+    if (id) return { name: "show", id, play: sp.get("play") ?? "" }
+  }
   return { name: "home" }
 }
 
@@ -68,14 +114,31 @@ interface StreamPlayState {
   recents: RecentEntry[]
   addRecent: (id: string) => void
 
+  vodProgress: Record<string, VodProgressEntry>
+  setVodProgress: (key: string, entry: VodProgressEntry) => void
+  removeVodProgress: (key: string) => void
+
   searchOpen: boolean
   setSearchOpen: (open: boolean) => void
 
   hydrated: boolean
 }
 
+export interface VodProgressEntry {
+  pos: number
+  dur: number
+  ts: number
+  title: string
+  sub: string
+  logo: string
+  kind: "movie" | "episode"
+  href: string
+}
+
 const FAVS_KEY = "streamplay:favs"
 const RECENTS_KEY = "streamplay:recents"
+const VOD_PROGRESS_KEY = "streamplay:vod-progress"
+const VOD_PROGRESS_MAX = 120
 // Legacy keys from the pre-rebrand build — read once so users keep their data.
 const LEGACY_FAVS_KEY = "orbit:favs"
 const LEGACY_RECENTS_KEY = "orbit:recents"
@@ -124,6 +187,43 @@ export const useStreamPlay = create<StreamPlayState>((set, get) => ({
       return { recents: next }
     }),
 
+  vodProgress: {},
+  setVodProgress: (key, entry) =>
+    set((s) => {
+      const prev = s.vodProgress[key]
+      // skip redundant writes (same position) — keeps render churn down
+      if (prev && Math.abs(prev.pos - entry.pos) < 1 && Math.abs(prev.dur - entry.dur) < 1) {
+        return s
+      }
+      const next = { ...s.vodProgress, [key]: entry }
+      // prune oldest beyond the cap
+      const keys = Object.keys(next)
+      if (keys.length > VOD_PROGRESS_MAX) {
+        keys
+          .sort((a, b) => next[a].ts - next[b].ts)
+          .slice(0, keys.length - VOD_PROGRESS_MAX)
+          .forEach((k) => delete next[k])
+      }
+      try {
+        window.localStorage.setItem(VOD_PROGRESS_KEY, JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return { vodProgress: next }
+    }),
+  removeVodProgress: (key) =>
+    set((s) => {
+      if (!s.vodProgress[key]) return s
+      const next = { ...s.vodProgress }
+      delete next[key]
+      try {
+        window.localStorage.setItem(VOD_PROGRESS_KEY, JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return { vodProgress: next }
+    }),
+
   searchOpen: false,
   setSearchOpen: (open) => set({ searchOpen: open }),
 
@@ -155,5 +255,14 @@ export function hydrateStore() {
       }
     }
   }
-  useStreamPlay.setState({ favs, recents, hydrated: true })
+  const vodProgress = readJson<Record<string, VodProgressEntry>>(VOD_PROGRESS_KEY, {})
+  useStreamPlay.setState({ favs, recents, vodProgress, hydrated: true })
+}
+
+/** Continue-watching entries, newest first, excluding essentially-finished plays. */
+export function vodContinueList(): { key: string; entry: VodProgressEntry }[] {
+  const progress = useStreamPlay.getState().vodProgress
+  return Object.entries(progress)
+    .filter(([, e]) => e.pos > 30 && e.dur > 0 && e.pos / e.dur < 0.96)
+    .sort((a, b) => b[1].ts - a[1].ts)
 }

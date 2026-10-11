@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Heart, Home, LayoutGrid, Search, Shuffle } from "lucide-react"
+import { Clapperboard, Heart, Home, LayoutGrid, MonitorPlay, Search, Shuffle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { navigate, useHashRoute } from "@/lib/router"
 import { useStreamPlay } from "@/lib/store"
@@ -9,6 +9,8 @@ import { useStreamPlay } from "@/lib/store"
 const LINKS = [
   { name: "home", label: "Home", href: "#/", icon: Home },
   { name: "browse", label: "Browse", href: "#/browse", icon: LayoutGrid },
+  { name: "movies", label: "Movies", href: "#/movies", icon: Clapperboard },
+  { name: "series", label: "Series", href: "#/series", icon: MonitorPlay },
   { name: "favorites", label: "Favorites", href: "#/favorites", icon: Heart },
 ] as const
 
@@ -36,7 +38,13 @@ export function Navbar() {
   }
 
   const activeName =
-    route.name === "watch" ? "browse" : route.name
+    route.name === "watch"
+      ? "browse"
+      : route.name === "movie"
+        ? "movies"
+        : route.name === "show"
+          ? "series"
+          : route.name
 
   return (
     <header

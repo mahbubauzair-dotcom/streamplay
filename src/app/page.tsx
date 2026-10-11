@@ -8,6 +8,10 @@ import { ViewHome } from "@/components/views/view-home"
 import { ViewBrowse } from "@/components/views/view-browse"
 import { ViewWatch } from "@/components/views/view-watch"
 import { ViewFavorites } from "@/components/views/view-favorites"
+import { ViewMovies } from "@/components/views/view-movies"
+import { ViewSeries } from "@/components/views/view-series"
+import { ViewMovie } from "@/components/views/view-movie"
+import { ViewShow } from "@/components/views/view-show"
 import { fetchMeta } from "@/lib/api"
 import { useHashRoute } from "@/lib/router"
 import { hydrateStore, useStreamPlay } from "@/lib/store"
@@ -47,6 +51,10 @@ export default function Home() {
         {route.name === "browse" && <ViewBrowse key="browse" params={route.params} />}
         {route.name === "watch" && <ViewWatch key={`watch-${route.id}`} id={route.id} />}
         {route.name === "favorites" && <ViewFavorites key="favorites" />}
+        {route.name === "movies" && <ViewMovies key={`movies-${route.params.q}-${route.params.cat}-${route.params.lang}-${route.params.sort}`} params={route.params} />}
+        {route.name === "series" && <ViewSeries key={`series-${route.params.q}-${route.params.lang}-${route.params.sort}`} params={route.params} />}
+        {route.name === "movie" && <ViewMovie key={`movie-${route.id}`} id={route.id} />}
+        {route.name === "show" && <ViewShow key={`show-${route.id}-${route.play}`} id={route.id} play={route.play} />}
       </main>
       <Footer />
       <SearchPalette />
