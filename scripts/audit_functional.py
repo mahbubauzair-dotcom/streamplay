@@ -44,6 +44,18 @@ def sniff(resp, timeout) -> bool:
         return False
 
 
+def probe_direct(url: str, ua: str | None, rf: str | None) -> bool:
+    try:
+        headers = {"User-Agent": ua or UA}
+        if rf:
+            headers["Referer"] = rf
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=7) as r:
+            return r.status == 200 and sniff(r, 7)
+    except Exception:
+        return False
+
+
 def probe_relay(channel_id: str, url: str) -> bool:
     try:
         q = urllib.parse.urlencode({"u": url, "id": channel_id})
@@ -131,13 +143,22 @@ def vod_probe(kind: str, sample_n: int, table: str):
 
 
 if __name__ == "__main__":
+    import sys
     random.seed(20261012)
-    report = {}
-    print("== LIVE TV sample ==", flush=True)
-    report["live_tv"] = live_probe(LIVE_SAMPLE)
-    print("== MOVIES sample ==", flush=True)
-    report["movies"] = vod_probe("movie", MOVIE_SAMPLE, "movies")
-    print("== EPISODES sample ==", flush=True)
-    report["episodes"] = vod_probe("ep", EP_SAMPLE, "episodes")
-    json.dump(report, open(OUT, "w"), indent=1)
+    phase = sys.argv[1] if len(sys.argv) > 1 else "all"
+    try:
+        report = json.load(open(OUT))
+    except Exception:
+        report = {}
+    if phase in ("live", "all"):
+        print("== LIVE TV sample ==" , flush=True)
+        report["live_tv"] = live_probe(LIVE_SAMPLE)
+        json.dump(report, open(OUT, "w"), indent=1)
+    if phase in ("vod", "all"):
+        print("== MOVIES sample ==", flush=True)
+        report["movies"] = vod_probe("movie", MOVIE_SAMPLE, "movies")
+        json.dump(report, open(OUT, "w"), indent=1)
+        print("== EPISODES sample ==", flush=True)
+        report["episodes"] = vod_probe("ep", EP_SAMPLE, "episodes")
+        json.dump(report, open(OUT, "w"), indent=1)
     print(json.dumps(report, indent=1))
