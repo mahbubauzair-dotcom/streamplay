@@ -1,0 +1,55 @@
+"use client"
+
+import { useEffect } from "react"
+import { Navbar } from "@/components/tv/navbar"
+import { Footer } from "@/components/tv/footer"
+import { SearchPalette } from "@/components/tv/search-palette"
+import { ViewHome } from "@/components/views/view-home"
+import { ViewBrowse } from "@/components/views/view-browse"
+import { ViewWatch } from "@/components/views/view-watch"
+import { ViewFavorites } from "@/components/views/view-favorites"
+import { fetchMeta } from "@/lib/api"
+import { useHashRoute } from "@/lib/router"
+import { hydrateStore, useStreamPlay } from "@/lib/store"
+
+export default function Home() {
+  const route = useHashRoute()
+  const setMeta = useStreamPlay((s) => s.setMeta)
+  const setSearchOpen = useStreamPlay((s) => s.setSearchOpen)
+
+  // boot: hydrate local state + load catalog metadata
+  useEffect(() => {
+    hydrateStore()
+    fetchMeta()
+      .then(setMeta)
+      .catch(() => {
+        /* meta is non-critical; views degrade gracefully */
+      })
+  }, [setMeta])
+
+  // global shortcut: ⌘K / Ctrl+K opens the search palette
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [setSearchOpen])
+
+  return (
+    <>
+      <Navbar />
+      <main className="flex-1">
+        {route.name === "home" && <ViewHome key="home" />}
+        {route.name === "browse" && <ViewBrowse key="browse" params={route.params} />}
+        {route.name === "watch" && <ViewWatch key={`watch-${route.id}`} id={route.id} />}
+        {route.name === "favorites" && <ViewFavorites key="favorites" />}
+      </main>
+      <Footer />
+      <SearchPalette />
+    </>
+  )
+}

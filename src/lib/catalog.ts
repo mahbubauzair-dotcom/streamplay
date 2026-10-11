@@ -1,0 +1,203 @@
+// Server-side catalog data layer.
+// Loads the curated JSON dataset once and serves filtered queries from memory.
+import "server-only"
+import fs from "fs"
+import path from "path"
+import type { BrowseParams, CatalogMeta, ChannelFull, ChannelListItem, SortKey } from "./types"
+
+interface StoredSource {
+  u: string
+  p: 0 | 1
+  q?: string
+  ua?: string
+  rf?: string
+  t?: string[]
+}
+
+interface StoredChannel {
+  id: string
+  name: string
+  country: string | null
+  categories: string[]
+  logo: string | null
+  quality: string | null
+  verified: 0 | 1
+  score: number
+  sources: StoredSource[]
+}
+
+interface CatalogCache {
+  channels: StoredChannel[]
+  byId: Map<string, StoredChannel>
+  meta: CatalogMeta
+  allHosts: Set<string>
+}
+
+const globalForCatalog = globalThis as unknown as { __streamPlayCatalog?: CatalogCache }
+
+function load(): CatalogCache {
+  if (globalForCatalog.__streamPlayCatalog) return globalForCatalog.__streamPlayCatalog
+  const dataDir = path.join(process.cwd(), "data")
+  const channels: StoredChannel[] = JSON.parse(fs.readFileSync(path.join(dataDir, "channels.json"), "utf-8"))
+  const meta: CatalogMeta = JSON.parse(fs.readFileSync(path.join(dataDir, "meta.json"), "utf-8"))
+  const byId = new Map<string, StoredChannel>()
+  const allHosts = new Set<string>()
+  for (const c of channels) {
+    byId.set(c.id, c)
+    for (const s of c.sources) {
+      try {
+        allHosts.add(new URL(s.u).hostname)
+      } catch {
+        /* skip malformed */
+      }
+    }
+  }
+  const cache: CatalogCache = { channels, byId, meta, allHosts }
+  globalForCatalog.__streamPlayCatalog = cache
+  return cache
+}
+
+function toItem(c: StoredChannel): ChannelListItem {
+  return {
+    id: c.id,
+    name: c.name,
+    country: c.country,
+    categories: c.categories,
+    logo: c.logo,
+    quality: c.quality,
+    verified: c.verified,
+    score: c.score,
+    nsrc: c.sources.length,
+  }
+}
+
+function toFull(c: StoredChannel): ChannelFull {
+  return { ...toItem(c), sources: c.sources }
+}
+
+function seededShuffle<T>(arr: T[], seed: number): T[] {
+  const a = [...arr]
+  // mulberry32
+  let t = seed >>> 0
+  const rand = () => {
+    t += 0x6d2b79f5
+    let r = Math.imul(t ^ (t >>> 15), 1 | t)
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r)
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296
+  }
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function sortKeySeed(sort: SortKey | undefined): number {
+  if (sort === "shuffle") {
+    // stable per day so rails feel fresh but don't jump on reload
+    const d = new Date()
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate()
+  }
+  return 1
+}
+
+export function getMeta(): CatalogMeta {
+  return load().meta
+}
+
+export interface QueryResult {
+  items: ChannelListItem[]
+  total: number
+  page: number
+  limit: number
+}
+
+export function queryChannels(params: BrowseParams): QueryResult {
+  const { channels } = load()
+  const q = params.q?.trim().toLowerCase()
+  const country = params.country
+  const category = params.category
+  const sort: SortKey = params.sort ?? "relevance"
+  const page = Math.max(1, params.page ?? 1)
+  const limit = Math.min(120, Math.max(1, params.limit ?? 60))
+
+  let pool: StoredChannel[] = channels
+  if (country) {
+    pool = pool.filter((c) =>
+      country === "INT" ? !c.country : c.country === country
+    )
+  }
+  if (category) {
+    pool = pool.filter((c) => c.categories.includes(category))
+  }
+  if (params.verified) {
+    pool = pool.filter((c) => c.verified === 1)
+  }
+  if (q) {
+    pool = pool.filter((c) => c.name.toLowerCase().includes(q))
+  }
+
+  if (sort === "name") {
+    pool = [...pool].sort((a, b) => a.name.localeCompare(b.name))
+  } else if (sort === "shuffle") {
+    pool = seededShuffle(pool, sortKeySeed(sort))
+  } // relevance = stored order (score desc, name asc)
+
+  const total = pool.length
+  const start = (page - 1) * limit
+  return {
+    items: pool.slice(start, start + limit).map(toItem),
+    total,
+    page,
+    limit,
+  }
+}
+
+export function getChannelFull(id: string): ChannelFull | null {
+  const c = load().byId.get(id)
+  return c ? toFull(c) : null
+}
+
+export function getChannelsByIds(ids: string[]): ChannelFull[] {
+  const { byId } = load()
+  const out: ChannelFull[] = []
+  for (const id of ids) {
+    const c = byId.get(id)
+    if (c) out.push(toFull(c))
+  }
+  return out
+}
+
+/** Header requirements (user-agent / referrer) for a proxied URL. */
+export function resolveProxyHeaders(channelId: string, url: string): { ua?: string; rf?: string } {
+  const c = load().byId.get(channelId)
+  if (!c) return {}
+  let host = ""
+  try {
+    host = new URL(url).hostname
+  } catch {
+    return {}
+  }
+  let hostMatch: { ua?: string; rf?: string } | null = null
+  for (const s of c.sources) {
+    if (s.u === url) return { ua: s.ua, rf: s.rf }
+    try {
+      if (new URL(s.u).hostname === host && !hostMatch) {
+        hostMatch = { ua: s.ua, rf: s.rf }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return hostMatch ?? {}
+}
+
+export function isAllowedProxyHost(hostname: string): boolean {
+  return load().allHosts.has(hostname)
+}
+
+/** Hosts that logos in the catalog are allowed to come from. */
+export function getLogoHosts(): Set<string> {
+  const hosts = load().meta.logoHosts as string[] | undefined
+  return new Set(hosts ?? [])
+}

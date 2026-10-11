@@ -1,0 +1,84 @@
+// Shared types for the StreamPlay catalog (client + server)
+
+export interface Source {
+  /** upstream stream url */
+  u: string
+  /** 1 = must be relayed through proxy (http, needs UA/referrer); 0 = https direct-first */
+  p: 0 | 1
+  /** advertised quality, e.g. "1080p" */
+  q?: string
+  /** required user-agent */
+  ua?: string
+  /** required referrer */
+  rf?: string
+  /** labels: not247 | geo */
+  t?: string[]
+}
+
+export interface ChannelListItem {
+  id: string
+  name: string
+  country: string | null
+  categories: string[]
+  logo: string | null
+  quality: string | null
+  verified: 0 | 1
+  score: number
+  /** number of available sources */
+  nsrc: number
+}
+
+export interface ChannelFull extends ChannelListItem {
+  sources: Source[]
+}
+
+export interface CountryMeta {
+  code: string
+  name: string
+  flag: string
+  count: number
+}
+
+export interface CategoryMeta {
+  id: string
+  name: string
+  description: string
+  count: number
+}
+
+export interface CatalogMeta {
+  countries: CountryMeta[]
+  categories: CategoryMeta[]
+  featured: string[]
+  stats: {
+    channels: number
+    verified: number
+    withLogo: number
+    streams: number
+    https: number
+    countries: number
+    categories: number
+  }
+  generatedAt: string
+  /** Logo hostnames present in the catalog (used by the logo proxy allow-list). */
+  logoHosts?: string[]
+}
+
+export interface ChannelPage {
+  items: ChannelListItem[]
+  total: number
+  page: number
+  limit: number
+}
+
+export type SortKey = "relevance" | "name" | "shuffle"
+
+export interface BrowseParams {
+  q?: string
+  country?: string
+  category?: string
+  sort?: SortKey
+  page?: number
+  limit?: number
+  verified?: boolean
+}
