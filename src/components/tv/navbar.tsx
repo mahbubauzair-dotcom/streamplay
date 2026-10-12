@@ -5,6 +5,7 @@ import { Clapperboard, Heart, Home, MonitorPlay, Search, Shuffle, Tv } from "luc
 import { cn } from "@/lib/utils"
 import { navigate, useHashRoute } from "@/lib/router"
 import { useStreamPlay } from "@/lib/store"
+import { InstallButton } from "@/components/tv/install-button"
 
 const LINKS = [
   { name: "home", label: "Home", href: "#/", icon: Home },
@@ -105,9 +106,13 @@ export function Navbar() {
               )}
             </button>
           ))}
+          {/* Mobile-only install option — mirrors the desktop header button
+              and shares the exact same installation handler. */}
+          <InstallButton variant="nav-mobile" />
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          <InstallButton variant="header" />
           <button
             onClick={() => setSearchOpen(true)}
             className="flex items-center gap-2 rounded-full glass px-3.5 py-2 text-sm text-white/70 transition-all hover:text-white hover:bg-white/10"

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { PwaRegister } from "@/components/tv/pwa-register";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,6 +50,12 @@ export const metadata: Metadata = {
     images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],
     type: "website",
   },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "StreamPlay",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
@@ -69,6 +76,7 @@ export default function RootLayout({
       >
         {children}
         <Toaster position="bottom-right" />
+        <PwaRegister />
       </body>
     </html>
   );

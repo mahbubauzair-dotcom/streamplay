@@ -3,6 +3,7 @@
 import { Github, Tv } from "lucide-react"
 import { useStreamPlay } from "@/lib/store"
 import { formatCount } from "@/lib/visuals"
+import { InstallButton } from "@/components/tv/install-button"
 
 export function Footer() {
   const meta = useStreamPlay((s) => s.meta)
@@ -35,6 +36,16 @@ export function Footer() {
             every corner of the planet. StreamPlay hosts no content — it links to
             publicly available streams curated by the open-source community.
           </p>
+          <h3 className="mt-6 font-mono text-[11px] font-semibold uppercase tracking-widest text-white/50">
+            Get the app
+          </h3>
+          <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
+            Install StreamPlay as an app — instant access, full-screen playback,
+            no store required.
+          </p>
+          <div className="mt-3">
+            <InstallButton variant="footer" />
+          </div>
         </div>
 
         {stats && (
