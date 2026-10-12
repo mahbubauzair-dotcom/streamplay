@@ -47,10 +47,14 @@ shows its email fallback; admin unlist returns 503. Nothing breaks.
 
 ### 3. Cron schedule
 
-`vercel.json` registers `/api/cron/health` every 2 hours. Each run probes
-one slice (~120 channels of the top-ranked directory, 8 slices → full sweep
-of the top ~960 in 16h). Note: on Vercel **Hobby** plan crons run once per
-day — the worker degrades gracefully.
+`vercel.json` registers `/api/cron/health` once per day (05:00 UTC) — the
+maximum the Vercel **Hobby** plan allows (a 2-hour schedule is rejected at
+deploy time on Hobby). The probed slice advances one step per day, so the
+full sweep of the top ~960 completes every 8 days; each run probes ~120
+channels in well under the 60 s Hobby function cap. Viewer votes
+(`/api/health`) and the admin panel's per-channel "probe now" cover
+everything else in real time. On Vercel Pro, flip the schedule to
+`0 */2 * * *` for a full sweep in 16 hours.
 
 ### 4. Refresh language data (optional, when catalog rebuilds)
 

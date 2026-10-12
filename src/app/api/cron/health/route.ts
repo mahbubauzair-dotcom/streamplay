@@ -6,7 +6,7 @@ import { insertStreamChecks, recentChecks, refreshStreamFlags } from "@/lib/stre
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 // bounded work per invocation — a full probe cycle spreads across slices
-export const maxDuration = 120
+export const maxDuration = 60
 
 /**
  * Automated stream-health worker (Vercel Cron → this route).
@@ -22,8 +22,8 @@ export const maxDuration = 120
  */
 
 const SLICES = 8
-const SLICE_MS = 30 * 60 * 1000 // slice rotates every 30 minutes
-const SLICE_SIZE = 250
+const SLICE_MS = 24 * 60 * 60 * 1000 // slice advances once per day (Hobby plan = daily crons)
+const SLICE_SIZE = 120 // 8 × 120 ≈ top ~960 per sweep; a run finishes well inside the 60s cap
 const CONSECUTIVE_FAILS_TO_UNLIST = 2
 const HISTORY_WINDOW_HOURS = 48
 
