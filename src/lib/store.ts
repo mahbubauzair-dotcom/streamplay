@@ -265,4 +265,5 @@ export function vodContinueList(): { key: string; entry: VodProgressEntry }[] {
   return Object.entries(progress)
     .filter(([, e]) => e.pos > 30 && e.dur > 0 && e.pos / e.dur < 0.96)
     .sort((a, b) => b[1].ts - a[1].ts)
+    .map(([key, entry]) => ({ key, entry }))
 }

@@ -1,10 +1,10 @@
 "use client"
 
 /**
- * Shared PWA install button — used by the header (desktop), the mobile nav
- * row, and the footer. All behavior lives in the single shared handler in
- * @/lib/pwa-install; this component holds the click→outcome reporting so
- * every entry point behaves identically.
+ * Shared PWA install button — used by the header (desktop + mobile actions),
+ * the mobile nav panel, and the footer. All behavior lives in the single
+ * shared handler in @/lib/pwa-install; this component holds the click→outcome
+ * reporting so every entry point behaves identically.
  */
 import { useState } from "react"
 import { Download } from "lucide-react"
@@ -12,7 +12,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { installHint, promptInstall, useInstallState } from "@/lib/pwa-install"
 
-type Variant = "header" | "nav-mobile" | "footer"
+type Variant = "header" | "footer"
 
 export function InstallButton({ variant }: { variant: Variant }) {
   const state = useInstallState()
@@ -59,29 +59,12 @@ export function InstallButton({ variant }: { variant: Variant }) {
         title="Install StreamPlay app"
         className={cn(
           base,
-          "hidden h-9 items-center gap-1.5 rounded-full border border-rose-400/25 bg-gradient-to-r from-[#FF4D6D]/15 to-[#C20442]/15 px-3 text-sm text-rose-200 sm:flex",
-          "hover:border-rose-400/50 hover:from-[#FF4D6D]/25 hover:to-[#C20442]/25 hover:text-white",
+          "flex h-9 items-center gap-1.5 rounded-lg border border-[#ff315f55] bg-gradient-to-r from-[#ff174b] to-[#cf0035] px-2.5 text-sm font-bold text-white shadow-[0_5px_20px_#e5093133] min-[450px]:px-4",
+          "hover:brightness-110",
         )}
       >
         <Download className="h-4 w-4" />
-        <span className="hidden lg:inline">Install App</span>
-      </button>
-    )
-  }
-
-  if (variant === "nav-mobile") {
-    return (
-      <button
-        onClick={onClick}
-        disabled={busy}
-        aria-label="Install StreamPlay app"
-        title="Install StreamPlay app"
-        className={cn(
-          base,
-          "relative flex h-8 w-8 items-center justify-center rounded-full text-rose-200/90 hover:text-white sm:hidden",
-        )}
-      >
-        <Download className="h-[18px] w-[18px]" />
+        <span className="hidden min-[450px]:inline">Install App</span>
       </button>
     )
   }

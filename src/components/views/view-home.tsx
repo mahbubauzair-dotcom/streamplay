@@ -1,163 +1,303 @@
 "use client"
 
-import { Activity, BadgeCheck, Globe2, Radio } from "lucide-react"
-import { HeroCarousel } from "@/components/tv/hero-carousel"
-import { CountrySection } from "@/components/tv/country-grid"
-import { ChannelRail } from "@/components/tv/channel-rail"
+/**
+ * StreamPlay homepage — approved 2026 redesign.
+ * Spotlight hero (six verified slides) + six sections wired to REAL data:
+ *   1. Continue Watching — real playback progress (localStorage) with resume,
+ *      falling back to recently-watched channels, else an honest empty state
+ *   2. Trending Now — highest-ranked live channels (catalogue score)
+ *   3. Live TV — sports/live channels + the full directory card
+ *   4. Movies — real Zeo catalogue (deduped), View all → #/movies
+ *   5. Series — real Zeo series, View all → #/series
+ *   6. New Releases — newest release years, honestly labeled
+ */
+import { useEffect, useState } from "react"
+import { SpotlightHero } from "@/components/home/hero"
+import { HomeRow, ResumeCard, DirectoryCard, ContinueEmptyState } from "@/components/home/row"
+import { ChannelCard } from "@/components/tv/channel-card"
+import { PosterCard } from "@/components/tv/vod-card"
 import { useChannelList, useCatalogLookups, useRail } from "@/hooks/use-catalog"
-import { useStreamPlay } from "@/lib/store"
-import { formatCount } from "@/lib/visuals"
+import { fetchVodMovies, fetchVodSeries, type VodMovie, type VodSeries } from "@/lib/vod"
+import { useStreamPlay, vodContinueList } from "@/lib/store"
 import { navigate } from "@/lib/router"
 
+const RAIL_SIZE = 18
+
 export function ViewHome() {
-  const { meta, categoryNames, countryNames } = useCatalogLookups()
-  const recents = useStreamPlay((s) => s.recents)
+  return (
+    <div className="pb-4">
+      <SpotlightHero />
+      <div className="mx-auto max-w-[1360px] px-5 pt-8 md:px-12 max-[760px]:px-4">
+        <ContinueWatchingRow />
+        <TrendingRow />
+        <LiveTvRow />
+        <MoviesRow />
+        <SeriesRow />
+        <NewReleasesRow />
+      </div>
+    </div>
+  )
+}
+
+// ---------- 1. Continue Watching ----------
+
+function ContinueWatchingRow() {
   const hydrated = useStreamPlay((s) => s.hydrated)
+  const recents = useStreamPlay((s) => s.recents)
+  const { countryNames } = useCatalogLookups()
 
-  const featured = useChannelList(meta?.featured ?? [])
-  const trending = useRail({ limit: 24 })
-  const verified = useRail({ limit: 24, verified: true })
-  const shuffle = useRail({ limit: 24, sort: "shuffle" })
-  const news = useRail({ category: "news", limit: 20 })
-  const sports = useRail({ category: "sports", limit: 20 })
-  const movies = useRail({ category: "movies", limit: 20 })
-  const music = useRail({ category: "music", limit: 20 })
-  const kids = useRail({ category: "kids", limit: 20 })
-  const documentary = useRail({ category: "documentary", limit: 20 })
-  const recentChannels = useChannelList(hydrated ? recents.map((r) => r.id).slice(0, 16) : [])
+  const vodEntries = hydrated ? vodContinueList().slice(0, 12) : []
+  const wantsChannels = hydrated && vodEntries.length === 0 && recents.length > 0
+  const recentChannels = useChannelList(
+    wantsChannels ? recents.map((r) => r.id).slice(0, 12) : []
+  )
 
-  const stats = meta?.stats
+  if (!hydrated) {
+    return (
+      <HomeRow title="Continue Watching" subtitle="Pick up right where you left off.">
+        <RailSkeleton label="Continue Watching" />
+      </HomeRow>
+    )
+  }
+
+  if (vodEntries.length > 0) {
+    return (
+      <HomeRow
+        title="Continue Watching"
+        subtitle="Pick up right where you left off."
+        onViewAll={() => navigate("#/favorites")}
+      >
+        {vodEntries.map((e) => (
+          <ResumeCard key={e.key} entry={e} />
+        ))}
+      </HomeRow>
+    )
+  }
+
+  // no VOD progress yet — fall back to recently watched live channels
+  if (wantsChannels && recentChannels === null) {
+    return (
+      <HomeRow title="Continue Watching" subtitle="Pick up right where you left off.">
+        <RailSkeleton label="Continue Watching" />
+      </HomeRow>
+    )
+  }
+
+  if (recentChannels && recentChannels.length > 0) {
+    return (
+      <HomeRow
+        title="Continue Watching"
+        subtitle="The channels you watched recently."
+        onViewAll={() => navigate("#/favorites")}
+      >
+        {recentChannels.map((ch) => (
+          <ChannelCard key={ch.id} channel={ch} countryName={countryNames[ch.country ?? ""]} />
+        ))}
+      </HomeRow>
+    )
+  }
 
   return (
-    <div className="pb-8">
-      {featured && featured.length > 0 && (
-        <HeroCarousel
-          channels={featured}
-          categoryNames={categoryNames}
-          countryNames={countryNames}
-        />
+    <HomeRow title="Continue Watching" subtitle="Pick up right where you left off." block>
+      <ContinueEmptyState />
+    </HomeRow>
+  )
+}
+
+// ---------- 2. Trending Now ----------
+
+function TrendingRow() {
+  const { countryNames } = useCatalogLookups()
+  const trending = useRail({ limit: RAIL_SIZE })
+
+  return (
+    <HomeRow
+      title="Trending Now"
+      subtitle="Highest-ranked channels across the network right now."
+      onViewAll={() => navigate("#/browse")}
+    >
+      {!trending ? (
+        <RailSkeleton label="Trending Now" />
+      ) : (
+        trending.map((ch) => (
+          <ChannelCard key={ch.id} channel={ch} countryName={countryNames[ch.country ?? ""]} />
+        ))
       )}
-      {featured === null && <HeroSkeleton />}
+    </HomeRow>
+  )
+}
 
-      <div className="mx-auto max-w-7xl space-y-9 px-5 pt-10 md:px-8">
-        {meta && meta.countries.length > 0 && <CountrySection countries={meta.countries} />}
+// ---------- 3. Live TV ----------
 
-        {recentChannels && recentChannels.length > 0 && (
-          <ChannelRail
-            title="Continue watching"
-            subtitle="Pick up where the signal left off"
-            channels={recentChannels}
-            countryNameFor={(c) => countryNames[c.country ?? ""]}
-            onSeeAll={() => navigate("#/favorites")}
+function LiveTvRow() {
+  const { countryNames } = useCatalogLookups()
+  const sports = useRail({ category: "sports", limit: RAIL_SIZE - 1 })
+
+  return (
+    <HomeRow
+      id="sp-livetv"
+      title="Live TV"
+      subtitle="Explore sports and live television — 10,000+ channels in the full directory."
+      onViewAll={() => navigate("#/browse")}
+    >
+      {!sports ? (
+        <RailSkeleton label="Live TV" />
+      ) : (
+        <>
+          {sports.map((ch) => (
+            <ChannelCard key={ch.id} channel={ch} countryName={countryNames[ch.country ?? ""]} />
+          ))}
+          <DirectoryCard />
+        </>
+      )}
+    </HomeRow>
+  )
+}
+
+// ---------- 4. Movies ----------
+
+function MoviesRow() {
+  const [data, setData] = useState<{ items: VodMovie[]; total: number } | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchVodMovies({ sort: "az", limit: RAIL_SIZE, signal: ac.signal })
+      .then((page) => setData({ items: page.items, total: page.total }))
+      .catch(() => setFailed(true))
+    return () => ac.abort()
+  }, [])
+
+  return (
+    <HomeRow
+      title="Movies"
+      subtitle={
+        data
+          ? `Thrillers, space adventures and family favourites — ${data.total.toLocaleString()} titles in the catalogue.`
+          : "Thrillers, space adventures and family favourites from the movie catalogue."
+      }
+      onViewAll={() => navigate("#/movies")}
+    >
+      {!data && !failed && <RailSkeleton variant="poster" label="Movies" />}
+      {failed && <LoadNote label="movies" />}
+      {data &&
+        data.items.map((m) => (
+          <PosterCard
+            key={m.id}
+            href={`#/movie/${m.id}`}
+            logo={m.logo || undefined}
+            name={m.name}
+            meta={[m.year, m.quality].filter(Boolean).join(" · ") || undefined}
           />
-        )}
-
-        <ChannelRail
-          title="Trending on the network"
-          subtitle="Highest-ranked channels across the globe"
-          channels={trending}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse")}
-        />
-
-        <ChannelRail
-          title="Free-TV Verified"
-          subtitle="Hand-curated in the Free-TV quality playlist — the most reliable signals"
-          channels={verified}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?verified=1")}
-        />
-
-        <ChannelRail
-          title="News — around the clock"
-          channels={news}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?category=news")}
-        />
-
-        <ChannelRail
-          title="Sports arenas"
-          channels={sports}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?category=sports")}
-        />
-
-        <ChannelRail
-          title="Movies & series"
-          channels={movies}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?category=movies")}
-        />
-
-        <ChannelRail
-          title="Music, non-stop"
-          channels={music}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?category=music")}
-        />
-
-        <ChannelRail
-          title="For the kids"
-          channels={kids}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?category=kids")}
-        />
-
-        <ChannelRail
-          title="Documentary & discovery"
-          channels={documentary}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?category=documentary")}
-        />
-
-        <ChannelRail
-          title="Today's mix — a fresh shuffle"
-          subtitle="A different slice of the planet every day"
-          channels={shuffle}
-          countryNameFor={(c) => countryNames[c.country ?? ""]}
-          onSeeAll={() => navigate("#/browse?sort=shuffle")}
-        />
-
-        {/* mission-control stats band */}
-        {stats && (
-          <section className="grain relative overflow-hidden rounded-2xl glass px-6 py-7 md:px-10">
-            <div className="absolute inset-0 bg-[radial-gradient(70%_120%_at_20%_0%,oklch(0.4_0.15_300/0.22),transparent_65%)]" />
-            <div className="relative grid grid-cols-2 gap-6 md:grid-cols-4">
-              <StatChip icon={<Radio className="h-4 w-4 text-rose-300" />} value={formatCount(stats.channels)} label="Live channels" />
-              <StatChip icon={<Globe2 className="h-4 w-4 text-rose-300" />} value={String(stats.countries)} label="Countries & regions" />
-              <StatChip icon={<Activity className="h-4 w-4 text-emerald-300" />} value={formatCount(stats.streams)} label="Backup sources" />
-              <StatChip icon={<BadgeCheck className="h-4 w-4 text-amber-300" />} value={formatCount(stats.verified)} label="Verified signals" />
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
+        ))}
+    </HomeRow>
   )
 }
 
-function StatChip({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
+// ---------- 5. Series ----------
+
+function SeriesRow() {
+  const [data, setData] = useState<{ items: VodSeries[]; total: number } | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchVodSeries({ sort: "newest", limit: RAIL_SIZE, signal: ac.signal })
+      .then((page) => setData({ items: page.items, total: page.total }))
+      .catch(() => setFailed(true))
+    return () => ac.abort()
+  }, [])
+
   return (
-    <div className="flex items-center gap-3.5">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/6">{icon}</div>
-      <div>
-        <p className="font-mono text-xl font-bold tracking-tight">{value}</p>
-        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
-      </div>
-    </div>
+    <HomeRow
+      title="Series"
+      subtitle={
+        data
+          ? `Your next story, one episode at a time — ${data.total.toLocaleString()} series.`
+          : "Your next story, one episode at a time."
+      }
+      onViewAll={() => navigate("#/series")}
+    >
+      {!data && !failed && <RailSkeleton variant="poster" label="Series" />}
+      {failed && <LoadNote label="series" />}
+      {data &&
+        data.items.map((s) => (
+          <PosterCard
+            key={s.id}
+            href={`#/show/${s.id}`}
+            logo={s.logo || undefined}
+            name={s.name}
+            meta={[s.year, `${s.eps} ep${s.eps === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+          />
+        ))}
+    </HomeRow>
   )
 }
 
-function HeroSkeleton() {
+// ---------- 6. New Releases ----------
+
+function NewReleasesRow() {
+  const [items, setItems] = useState<VodMovie[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const thisYear = new Date().getFullYear()
+
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchVodMovies({ sort: "newest", limit: RAIL_SIZE, signal: ac.signal })
+      .then((page) => setItems(page.items))
+      .catch(() => setFailed(true))
+    return () => ac.abort()
+  }, [])
+
   return (
-    <div className="relative h-[68vh] min-h-[480px] w-full overflow-hidden">
-      <div className="shimmer absolute inset-0" />
-      <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
-      <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-5 md:px-10">
-        <div className="shimmer h-8 w-64 rounded-full" />
-        <div className="shimmer mt-5 h-14 w-3/4 max-w-2xl rounded-2xl" />
-        <div className="shimmer mt-4 h-4 w-48 rounded-full" />
-        <div className="shimmer mt-8 h-12 w-52 rounded-full" />
-      </div>
+    <HomeRow
+      title="New Releases"
+      subtitle="Newest release years first — recently surfaced in the catalogue."
+      onViewAll={() => navigate("#/movies?sort=newest")}
+    >
+      {!items && !failed && <RailSkeleton variant="poster" label="New Releases" />}
+      {failed && <LoadNote label="new releases" />}
+      {items &&
+        items.map((m) => (
+          <PosterCard
+            key={m.id}
+            href={`#/movie/${m.id}`}
+            logo={m.logo || undefined}
+            name={m.name}
+            badge={m.year === thisYear ? "NEW" : undefined}
+            meta={[m.year, m.quality].filter(Boolean).join(" · ") || undefined}
+          />
+        ))}
+    </HomeRow>
+  )
+}
+
+// ---------- shared bits ----------
+
+function LoadNote({ label }: { label: string }) {
+  return (
+    <p className="py-6 text-xs text-white/55">
+      The {label} catalogue could not be loaded just now. Please try again shortly.
+    </p>
+  )
+}
+
+function RailSkeleton({ variant, label }: { variant?: "landscape" | "poster"; label: string }) {
+  return (
+    <div aria-label={`Loading ${label}`} className="contents">
+      {Array.from({ length: variant === "poster" ? 8 : 6 }).map((_, i) =>
+        variant === "poster" ? (
+          <div key={i} className="min-w-0 [scroll-snap-align:start]">
+            <div className="shimmer aspect-[2/3] w-full rounded-xl" />
+            <div className="shimmer mt-2 h-3 w-3/4 rounded" />
+          </div>
+        ) : (
+          <div key={i} className="min-w-0 [scroll-snap-align:start]">
+            <div className="shimmer aspect-[1.63] w-full rounded-lg" />
+            <div className="shimmer mt-2 h-3 w-2/3 rounded" />
+          </div>
+        )
+      )}
     </div>
   )
 }
