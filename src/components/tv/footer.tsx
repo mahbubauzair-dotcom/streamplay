@@ -11,7 +11,7 @@
  * - No fabricated contacts, registrations, policies, socials or licenses.
  */
 import { useEffect, useState } from "react"
-import { ChevronRight, Github, Tv } from "lucide-react"
+import { ChevronRight } from "lucide-react"
 import { navigate, useHashRoute } from "@/lib/router"
 import { InstallButton } from "@/components/tv/install-button"
 import { openInfo } from "@/components/tv/info-dialogs"
@@ -82,30 +82,7 @@ export function Footer() {
             </p>
             <p className="mt-3 max-w-[280px] text-[11px] leading-relaxed text-[#798394]">
               StreamPlay hosts no content — it links to publicly available streams.
-              Channel data from the open-source community:
             </p>
-            <ul className="mt-2 space-y-1.5 text-[11px]">
-              <li>
-                <a
-                  href="https://github.com/iptv-org/iptv"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="inline-flex items-center gap-1.5 text-[#929bab] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  <Github className="h-3 w-3" /> iptv-org/iptv — global channel index
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/Free-TV/IPTV"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="inline-flex items-center gap-1.5 text-[#929bab] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  <Tv className="h-3 w-3" /> Free-TV/IPTV — curated quality playlist
-                </a>
-              </li>
-            </ul>
           </section>
 
           {/* explore */}
