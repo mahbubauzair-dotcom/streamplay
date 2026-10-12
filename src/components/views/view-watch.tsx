@@ -104,7 +104,7 @@ export function ViewWatch({ id }: { id: string }) {
 
       {channel && (
         <div className="rise-in space-y-6">
-          <VideoPlayer channel={channel} />
+          <VideoPlayer channel={channel} onDismiss={() => history.back()} />
 
           {/* community signal health (renders only when Supabase is wired) */}
           <SignalCheck channelId={channel.id} />

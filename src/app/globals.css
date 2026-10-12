@@ -177,6 +177,18 @@
   animation: live-pulse 2s infinite;
 }
 
+/* player double-tap seek ripple */
+@keyframes ripple {
+  0% {
+    opacity: 0.9;
+    transform: translateY(-50%) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scale(1.5);
+  }
+}
+
 @keyframes float-slow {
   0%, 100% {
     transform: translateY(0) rotate(2deg);

@@ -32,16 +32,28 @@ import type { ChannelFull, Source } from "@/lib/types"
 
 type Status = "connecting" | "playing" | "paused" | "buffering" | "error"
 
-interface VideoPlayerProps {
-  channel: ChannelFull
+interface Ripple {
+  id: number
+  side: "left" | "right"
+  label: string
 }
 
-export function VideoPlayer({ channel }: VideoPlayerProps) {
+interface VideoPlayerProps {
+  channel: ChannelFull
+  /** called when a downward/sideways dismiss gesture is recognized (mobile) */
+  onDismiss?: () => void
+}
+
+export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mediaRecovered = useRef(false)
+  const ripples = useRef<Ripple[]>([])
+  const lastTap = useRef<{ t: number; x: number } | null>(null)
+  const touchStart = useRef<{ x: number; y: number; t: number } | null>(null)
+  const [rippleState, setRippleState] = useState<Ripple[]>([])
 
   const attempts = useMemo(
     () => buildAttempts(channel.sources as Source[]),
@@ -287,6 +299,86 @@ export function VideoPlayer({ channel }: VideoPlayerProps) {
     setAttemptIdx(0)
   }
 
+  /**
+   * Seek ±10s when the stream has a DVR window big enough to allow it.
+   * Pure live-edge streams have ~0 seekable range — then we show honest
+   * feedback instead of a broken jump.
+   */
+  const nudge = useCallback((dir: -1 | 1) => {
+    const video = videoRef.current
+    if (!video) return
+    const label = dir === -1 ? "−10s" : "+10s"
+    const seekable = video.seekable
+    const span = seekable.length ? seekable.end(seekable.length - 1) - seekable.start(0) : 0
+    if (video.duration && Number.isFinite(video.duration) && !video.paused) {
+      // VOD-like: always seekable
+      video.currentTime = Math.max(0, Math.min(video.duration - 0.5, video.currentTime + dir * 10))
+      pushRipple(dir, label)
+      return
+    }
+    if (span > 20 && video.currentTime > 0) {
+      const target = video.currentTime + dir * 10
+      const lo = seekable.start(0)
+      const hi = seekable.end(seekable.length - 1)
+      video.currentTime = Math.max(lo, Math.min(hi - 1, target))
+      pushRipple(dir, label)
+    } else {
+      pushRipple(dir, dir === -1 ? "LIVE" : "LIVE")
+    }
+     
+  }, [])
+
+  const pushRipple = useCallback((dir: -1 | 1, label: string) => {
+    const r: Ripple = { id: Date.now() + Math.random(), side: dir === -1 ? "left" : "right", label }
+    ripples.current = [...ripples.current.slice(-2), r]
+    setRippleState(ripples.current)
+    setTimeout(() => {
+      ripples.current = ripples.current.filter((x) => x.id !== r.id)
+      setRippleState(ripples.current)
+    }, 600)
+  }, [])
+
+  // touch: double-tap seek + swipe dismiss (touch devices only)
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    touchStart.current = { x: t.clientX, y: t.clientY, t: Date.now() }
+  }
+
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const st = touchStart.current
+    touchStart.current = null
+    if (!st) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - st.x
+    const dy = t.clientY - st.y
+    const dt = Date.now() - st.t
+
+    // swipe down / up / horizontal-flick → dismiss player (return to browsing)
+    const absX = Math.abs(dx)
+    const absY = Math.abs(dy)
+    if (absY > 110 && dt < 450 && absX < 80 && onDismiss) {
+      onDismiss()
+      return
+    }
+    if (absX > 160 && dt < 260 && absY < 80 && onDismiss) {
+      onDismiss()
+      return
+    }
+
+    // double-tap zones (tap, not swipe)
+    if (absX < 24 && absY < 24 && dt < 320) {
+      const now = Date.now()
+      const prev = lastTap.current
+      lastTap.current = { t: now, x: t.clientX }
+      if (prev && now - prev.t < 320) {
+        lastTap.current = null
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        const side = t.clientX - rect.left < rect.width / 2 ? -1 : 1
+        nudge(side as -1 | 1)
+      }
+    }
+  }
+
   return (
     <div
       ref={shellRef}
@@ -307,7 +399,22 @@ export function VideoPlayer({ channel }: VideoPlayerProps) {
         webkit-playsinline="true"
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
       />
+
+      {/* double-tap ripple feedback */}
+      {rippleState.map((r) => (
+        <div
+          key={r.id}
+          className={cn(
+            "pointer-events-none absolute top-1/2 flex h-24 w-24 -translate-y-1/2 animate-[ripple_0.6s_ease-out] items-center justify-center rounded-full bg-white/15 font-mono text-xs font-bold text-white backdrop-blur-[2px]",
+            r.side === "left" ? "left-[12%]" : "right-[12%]"
+          )}
+        >
+          {r.label}
+        </div>
+      ))}
 
       {/* top gradient + live badge */}
       <div
@@ -511,7 +618,7 @@ export function VideoPlayer({ channel }: VideoPlayerProps) {
                   }
                 }}
                 aria-label="Picture in picture"
-                className="hidden h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white md:flex"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <PictureInPicture2 className="h-4 w-4" />
               </button>

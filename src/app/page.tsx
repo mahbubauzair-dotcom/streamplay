@@ -12,7 +12,9 @@ import { ViewMovies } from "@/components/views/view-movies"
 import { ViewSeries } from "@/components/views/view-series"
 import { ViewMovie } from "@/components/views/view-movie"
 import { ViewShow } from "@/components/views/view-show"
+import { ViewAdmin } from "@/components/views/view-admin"
 import { InfoDialogHost } from "@/components/tv/info-dialogs"
+import { BottomNav } from "@/components/tv/bottom-nav"
 import { fetchMeta } from "@/lib/api"
 import { useHashRoute } from "@/lib/router"
 import { hydrateStore, useStreamPlay } from "@/lib/store"
@@ -56,10 +58,14 @@ export default function Home() {
         {route.name === "series" && <ViewSeries key={`series-${route.params.q}-${route.params.lang}-${route.params.sort}`} params={route.params} />}
         {route.name === "movie" && <ViewMovie key={`movie-${route.id}`} id={route.id} />}
         {route.name === "show" && <ViewShow key={`show-${route.id}-${route.play}`} id={route.id} play={route.play} />}
+        {route.name === "admin" && <ViewAdmin key="admin" />}
       </main>
       <Footer />
       <SearchPalette />
       <InfoDialogHost />
+      <BottomNav />
+      {/* spacer so the fixed mobile bottom bar never covers the footer */}
+      <div aria-hidden className="h-[64px] md:hidden" />
     </>
   )
 }

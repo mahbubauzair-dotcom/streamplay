@@ -19,12 +19,13 @@ export function useCatalogLookups() {
   return { meta, countryNames, categoryNames, getCountryName }
 }
 
-/** Fetch one rail of channels; returns null while loading. */
+/** Fetch one rail of channels; returns null while loading. Rails use the
+ *  localStorage SWR cache so revisited rails paint instantly. */
 export function useRail(params: BrowseParams, deps: unknown[] = []): ChannelListItem[] | null {
   const [items, setItems] = useState<ChannelListItem[] | null>(null)
   useEffect(() => {
     const ac = new AbortController()
-    fetchChannels({ ...params, signal: ac.signal })
+    fetchChannels({ ...params, signal: ac.signal, swr: true })
       .then((page) => setItems(page.items))
       .catch(() => {})
     return () => ac.abort()

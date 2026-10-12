@@ -8,6 +8,7 @@ import type { CatalogMeta } from "./types"
 export type Route =
   | { name: "home" }
   | { name: "browse"; params: BrowseQuery }
+  | { name: "admin" }
   | { name: "watch"; id: string }
   | { name: "favorites" }
   | { name: "movies"; params: MoviesQuery }
@@ -19,6 +20,8 @@ export interface BrowseQuery {
   q: string
   country: string
   category: string
+  lang: string
+  quality: string
   sort: string
   verified: boolean
 }
@@ -51,12 +54,15 @@ export function parseHash(hash: string): Route {
         q: sp.get("q") ?? "",
         country: sp.get("country") ?? "",
         category: sp.get("category") ?? "",
+        lang: sp.get("lang") ?? "",
+        quality: sp.get("quality") ?? "",
         sort: sp.get("sort") ?? "relevance",
         verified: sp.get("verified") === "1",
       },
     }
   }
   if (pathPart === "/favorites") return { name: "favorites" }
+  if (pathPart === "/admin/streams" || pathPart === "/admin") return { name: "admin" }
   if (pathPart === "/movies") {
     return {
       name: "movies",

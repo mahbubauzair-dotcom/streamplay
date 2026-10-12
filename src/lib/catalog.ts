@@ -3,6 +3,7 @@
 import "server-only"
 import fs from "fs"
 import path from "path"
+import { getStreamFlags } from "./stream-flags"
 import type { BrowseParams, CatalogMeta, ChannelFull, ChannelListItem, SortKey } from "./types"
 
 interface StoredSource {
@@ -23,6 +24,8 @@ interface StoredChannel {
   quality: string | null
   verified: 0 | 1
   score: number
+  /** optional language codes (ISO-639-3, max 3) — added by scripts/enrich_languages.py */
+  langs?: string[]
   sources: StoredSource[]
 }
 
@@ -71,6 +74,11 @@ function load(): CatalogCache {
 }
 
 function toItem(c: StoredChannel): ChannelListItem {
+  const flag = getStreamFlags().get(c.id)
+  const staticHealthy = load().healthy.has(c.id)
+  // a fresh successful probe extends the healthy set (static JSON + live flags)
+  const healthy =
+    staticHealthy || (flag?.ok === true && Date.now() - new Date(flag.checkedAt).getTime() < 30 * 86400_000)
   return {
     id: c.id,
     name: c.name,
@@ -81,7 +89,8 @@ function toItem(c: StoredChannel): ChannelListItem {
     verified: c.verified,
     score: c.score,
     nsrc: c.sources.length,
-    ...(load().healthy.has(c.id) ? { health: 1 as const } : {}),
+    ...(c.langs?.length ? { langs: c.langs } : {}),
+    ...(healthy ? { health: 1 as const } : {}),
   }
 }
 
@@ -126,6 +135,17 @@ export function getMeta(): CatalogMeta {
   return meta
 }
 
+/** Resolution buckets for the quality facet — derived from the advertised quality. */
+export type QualityBucket = "4k" | "1080p" | "720p" | "sd"
+
+export function qualityBucket(q: string | null | undefined): QualityBucket | null {
+  if (!q) return null
+  if (q === "2160p" || q === "4k") return "4k"
+  if (q === "1440p" || q === "1080p" || q === "1080i") return "1080p"
+  if (q === "720p") return "720p"
+  return "sd"
+}
+
 export interface QueryResult {
   items: ChannelListItem[]
   total: number
@@ -142,7 +162,13 @@ export function queryChannels(params: BrowseParams): QueryResult {
   const page = Math.max(1, params.page ?? 1)
   const limit = Math.min(120, Math.max(1, params.limit ?? 60))
 
+  const flags = getStreamFlags()
   let pool: StoredChannel[] = channels
+  // temporarily-unlisted channels (consecutive probe failures / admin unlist)
+  // drop out of the public directory — the record itself is never deleted
+  if (!params.includeHidden) {
+    pool = pool.filter((c) => flags.get(c.id)?.active !== false)
+  }
   if (country) {
     pool = pool.filter((c) =>
       country === "INT" ? !c.country : c.country === country
@@ -150,6 +176,12 @@ export function queryChannels(params: BrowseParams): QueryResult {
   }
   if (category) {
     pool = pool.filter((c) => c.categories.includes(category))
+  }
+  if (params.lang) {
+    pool = pool.filter((c) => c.langs?.includes(params.lang as string))
+  }
+  if (params.quality) {
+    pool = pool.filter((c) => qualityBucket(c.quality) === params.quality)
   }
   if (params.verified) {
     pool = pool.filter((c) => c.verified === 1)
@@ -170,6 +202,14 @@ export function queryChannels(params: BrowseParams): QueryResult {
     if (healthy.size > 0) {
       pool = [...pool.filter((c) => healthy.has(c.id)), ...pool.filter((c) => !healthy.has(c.id))]
     }
+    const flags = getStreamFlags()
+    if (flags.size > 0) {
+      const isFreshOk = (id: string) => {
+        const f = flags.get(id)
+        return f?.ok === true && Date.now() - new Date(f.checkedAt).getTime() < 30 * 86400_000
+      }
+      pool = [...pool.filter((c) => isFreshOk(c.id)), ...pool.filter((c) => !isFreshOk(c.id))]
+    }
   }
 
   const total = pool.length
@@ -185,6 +225,17 @@ export function queryChannels(params: BrowseParams): QueryResult {
 export function getChannelFull(id: string): ChannelFull | null {
   const c = load().byId.get(id)
   return c ? toFull(c) : null
+}
+
+/** Status map for the admin panel: flag (if any) per channel id. */
+export function getFlagsFor(ids: string[]): Record<string, { ok: boolean; active: boolean; reason?: string; checkedAt: string }> {
+  const flags = getStreamFlags()
+  const out: Record<string, { ok: boolean; active: boolean; reason?: string; checkedAt: string }> = {}
+  for (const id of ids) {
+    const f = flags.get(id)
+    if (f) out[id] = { ok: f.ok, active: f.active, reason: f.reason, checkedAt: f.checkedAt }
+  }
+  return out
 }
 
 export function getChannelsByIds(ids: string[]): ChannelFull[] {

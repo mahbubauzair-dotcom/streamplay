@@ -51,6 +51,8 @@ export interface CategoryMeta {
 export interface CatalogMeta {
   countries: CountryMeta[]
   categories: CategoryMeta[]
+  /** language facet (ISO-639-3 → name + count), added by scripts/enrich_languages.py */
+  languages?: LanguageMeta[]
   featured: string[]
   stats: {
     channels: number
@@ -83,8 +85,20 @@ export interface BrowseParams {
   q?: string
   country?: string
   category?: string
+  /** ISO-639-3 language code facet (see data/meta.json languages) */
+  lang?: string
+  /** resolution bucket facet: 4k | 1080p | 720p | sd */
+  quality?: string
   sort?: SortKey
   page?: number
   limit?: number
   verified?: boolean
+  /** admin only — include temporarily-unlisted channels in results */
+  includeHidden?: boolean
+}
+
+export interface LanguageMeta {
+  code: string
+  name: string
+  count: number
 }

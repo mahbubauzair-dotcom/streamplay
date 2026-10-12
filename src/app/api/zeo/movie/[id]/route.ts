@@ -13,7 +13,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const movie = getMovie(numId)
     if (!movie) return NextResponse.json({ error: "Movie not found" }, { status: 404 })
-    return NextResponse.json(movie)
+    return NextResponse.json(movie, {
+      headers: {
+        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=1800",
+      },
+    })
   } catch {
     return NextResponse.json({ error: "VOD catalog unavailable" }, { status: 503 })
   }

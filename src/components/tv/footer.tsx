@@ -127,6 +127,7 @@ export function Footer() {
             <FooterLink onClick={() => openInfo("legal:cookies")}>Cookie Policy</FooterLink>
             <FooterLink onClick={() => openInfo("legal:content-policy")}>Content Policy</FooterLink>
             <FooterLink onClick={() => openInfo("legal:dmca")}>Copyright / DMCA</FooterLink>
+            <FooterLink onClick={() => openInfo("dmca-form")}>DMCA Report Form</FooterLink>
             <FooterLink onClick={() => openInfo("legal:compliance")}>Compliance</FooterLink>
             <FooterLink onClick={() => openInfo("legal:refunds")}>Refund Policy</FooterLink>
           </nav>

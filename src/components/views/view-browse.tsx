@@ -58,6 +58,8 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
       if (next.q) sp.set("q", next.q)
       if (next.country) sp.set("country", next.country)
       if (next.category) sp.set("category", next.category)
+      if (next.lang) sp.set("lang", next.lang)
+      if (next.quality) sp.set("quality", next.quality)
       if (next.sort && next.sort !== "relevance") sp.set("sort", next.sort)
       if (next.verified) sp.set("verified", "1")
       const qs = sp.toString()
@@ -83,11 +85,14 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
         q: params.q || undefined,
         country: params.country || undefined,
         category: params.category || undefined,
+        lang: params.lang || undefined,
+        quality: params.quality || undefined,
         sort: params.sort as "relevance" | "name" | "shuffle",
         verified: params.verified,
         page: 1,
         limit: PAGE_SIZE,
         signal: ac.signal,
+        swr: true,
       }
     )
       .then((page) => {
@@ -96,7 +101,7 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
       })
       .catch(() => {})
     return () => ac.abort()
-  }, [params.q, params.country, params.category, params.sort, params.verified])
+  }, [params.q, params.country, params.category, params.lang, params.quality, params.sort, params.verified])
 
   const loadMore = async () => {
     if (!items) return
@@ -106,6 +111,8 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
         q: params.q || undefined,
         country: params.country || undefined,
         category: params.category || undefined,
+        lang: params.lang || undefined,
+        quality: params.quality || undefined,
         sort: params.sort as "relevance" | "name" | "shuffle",
         verified: params.verified,
         page: Math.floor(items.length / PAGE_SIZE) + 1,
@@ -119,7 +126,7 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
     }
   }
 
-  const hasFilters = Boolean(params.q || params.country || params.category || params.verified || params.sort !== "relevance")
+  const hasFilters = Boolean(params.q || params.country || params.category || params.lang || params.quality || params.verified || params.sort !== "relevance")
 
   const countryOptions = useMemo(() => meta?.countries ?? [], [meta])
 
@@ -138,6 +145,8 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
               <>
                 <span className="font-mono text-foreground/90">{total.toLocaleString()}</span> channels
                 {params.country && <> · {getCountryName(params.country)}</>}
+                {params.lang && <> · {meta?.languages?.find((l) => l.code === params.lang)?.name ?? params.lang}</>}
+                {params.quality && <> · {params.quality === "4k" ? "4K" : params.quality}</>}
                 {params.q && <> matching “{params.q}”</>}
               </>
             )}
@@ -148,7 +157,7 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
             variant="ghost"
             size="sm"
             onClick={() =>
-              setParams({ q: "", country: "", category: "", sort: "relevance", verified: false })
+              setParams({ q: "", country: "", category: "", lang: "", quality: "", sort: "relevance", verified: false })
             }
             className="text-muted-foreground hover:text-foreground"
           >
@@ -189,6 +198,48 @@ export function ViewBrowse({ params }: ViewBrowseProps) {
                     <span className="ml-1 font-mono text-[10px] text-muted-foreground">{c.count}</span>
                   </SelectItem>
                 ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
+          {/* language */}
+          <Select
+            value={params.lang || "all"}
+            onValueChange={(v) => setParams({ lang: v === "all" ? "" : v })}
+          >
+            <SelectTrigger className="h-10 w-[160px] rounded-full border-white/10 bg-white/5" aria-label="Filter by language">
+              <SelectValue placeholder="All languages" />
+            </SelectTrigger>
+            <SelectContent className="elegant-scroll max-h-80">
+              <SelectGroup>
+                <SelectLabel className="font-mono text-[10px] tracking-widest">LANGUAGE</SelectLabel>
+                <SelectItem value="all">All languages</SelectItem>
+                {(meta?.languages ?? []).map((l) => (
+                  <SelectItem key={l.code} value={l.code}>
+                    {l.name}{" "}
+                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">{l.count}</span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
+          {/* quality */}
+          <Select
+            value={params.quality || "all"}
+            onValueChange={(v) => setParams({ quality: v === "all" ? "" : v })}
+          >
+            <SelectTrigger className="h-10 w-[130px] rounded-full border-white/10 bg-white/5" aria-label="Filter by quality">
+              <SelectValue placeholder="Any quality" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectLabel className="font-mono text-[10px] tracking-widest">QUALITY</SelectLabel>
+                <SelectItem value="all">Any quality</SelectItem>
+                <SelectItem value="4k">4K</SelectItem>
+                <SelectItem value="1080p">1080p</SelectItem>
+                <SelectItem value="720p">720p</SelectItem>
+                <SelectItem value="sd">SD</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>

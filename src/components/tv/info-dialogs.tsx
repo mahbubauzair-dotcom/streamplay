@@ -7,7 +7,7 @@
  * contacts, registrations, accounts, payments or licenses. Legal pages carry
  * owner-verified entity details (see src/lib/legal-drafts.ts).
  */
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { create } from "zustand"
 import { X } from "lucide-react"
 import { LEGAL_DRAFTS } from "@/lib/legal-drafts"
@@ -251,6 +251,8 @@ export function InfoDialogHost() {
             </>
           )}
 
+          {key === "dmca-form" && <DmcaForm onClose={close} />}
+
           {key === "search" && (
             <>
               <h2 id="sp-info-title" className="pr-10 text-xl font-bold tracking-tight">
@@ -273,5 +275,151 @@ export function InfoDialogHost() {
         </div>
       )}
     </dialog>
+  )
+}
+
+/**
+ * DMCA / takedown request form — matches the published Copyright / Takedown
+ * Policy. Submits to /api/dmca (stored in Supabase dmca_reports); the mailto
+ * fallback always works even if storage is misconfigured.
+ */
+function DmcaForm({ onClose }: { onClose: () => void }) {
+  const [state, setState] = useState<"idle" | "sending" | "done">("idle")
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget
+    const fd = new FormData(form)
+    setState("sending")
+    setError(null)
+    try {
+      const res = await fetch("/api/dmca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ownerName: String(fd.get("ownerName") ?? ""),
+          email: String(fd.get("email") ?? ""),
+          contentRef: String(fd.get("contentRef") ?? ""),
+          proof: String(fd.get("proof") ?? ""),
+          signature: String(fd.get("signature") ?? ""),
+          website: String(fd.get("website") ?? ""), // honeypot
+        }),
+      })
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string }
+        throw new Error(data.error ?? `Request failed (${res.status})`)
+      }
+      setState("done")
+      form.reset()
+    } catch (err) {
+      setState("idle")
+      setError(err instanceof Error ? err.message : "Something went wrong")
+    }
+  }
+
+  const field =
+    "w-full rounded-lg border border-white/12 bg-white/[0.06] px-3 py-2.5 text-[13px] text-white placeholder:text-white/35 focus:border-[#ff567a]/60 focus:outline-none"
+
+  return (
+    <>
+      <h2 id="sp-info-title" className="pr-10 text-xl font-bold tracking-tight">
+        DMCA / Takedown Request
+      </h2>
+
+      {state === "done" ? (
+        <div className="mt-5 space-y-3.5 text-[13.5px] text-white/75">
+          <p className="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-3 text-emerald-200">
+            <strong className="font-semibold">Report received.</strong> Thank you — our team
+            reviews complete reports and acts as described in the Copyright / Takedown Policy.
+          </p>
+          <button
+            onClick={onClose}
+            className="inline-flex min-h-10 items-center rounded-[7px] bg-[#f0093a] px-4 text-[13px] font-bold text-white hover:bg-[#d30734]"
+          >
+            Close
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-4 space-y-3">
+          <p className="text-[12.5px] leading-relaxed text-white/60">
+            Reports sent here are reviewed against our{" "}
+            <button type="button" onClick={onClose} className="text-[#ff567a] underline-offset-2 hover:underline">
+              Copyright / Takedown Policy
+            </button>
+            . Fields marked * are required.
+          </p>
+          <div>
+            <label htmlFor="dmca-owner" className="mb-1 block text-xs font-semibold text-white">
+              Copyright owner name *
+            </label>
+            <input id="dmca-owner" name="ownerName" required className={field} placeholder="e.g. Jane Doe / ACME Studios" />
+          </div>
+          <div>
+            <label htmlFor="dmca-email" className="mb-1 block text-xs font-semibold text-white">
+              Official email *
+            </label>
+            <input id="dmca-email" name="email" type="email" required className={field} placeholder="you@company.com" />
+          </div>
+          <div>
+            <label htmlFor="dmca-content" className="mb-1 block text-xs font-semibold text-white">
+              Infringing stream URL / channel name *
+            </label>
+            <input
+              id="dmca-content"
+              name="contentRef"
+              required
+              className={field}
+              placeholder="Channel name or StreamPlay link, e.g. #/watch/CNN.us"
+            />
+          </div>
+          <div>
+            <label htmlFor="dmca-proof" className="mb-1 block text-xs font-semibold text-white">
+              Proof of ownership <span className="font-normal text-white/45">(links to registration, official site…)</span>
+            </label>
+            <textarea id="dmca-proof" name="proof" rows={3} className={field} placeholder="Optional but helps us verify faster" />
+          </div>
+          <div>
+            <label htmlFor="dmca-signature" className="mb-1 block text-xs font-semibold text-white">
+              Digital signature — type your full name *
+            </label>
+            <input id="dmca-signature" name="signature" required className={field} placeholder="Your full legal name" />
+          </div>
+          {/* honeypot — hidden from humans */}
+          <input
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0"
+          />
+          {error && (
+            <p className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+              {error} — you can also email{" "}
+              <a href="mailto:admin@playbeatdigital.store" className="underline">
+                admin@playbeatdigital.store
+              </a>
+            </p>
+          )}
+          <div className="flex items-center gap-2.5 pt-1">
+            <button
+              type="submit"
+              disabled={state === "sending"}
+              className="inline-flex min-h-10 items-center rounded-[7px] bg-[#f0093a] px-4 text-[13px] font-bold text-white transition-colors hover:bg-[#d30734] disabled:opacity-60"
+            >
+              {state === "sending" ? "Sending…" : "Submit report"}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-10 rounded-[7px] px-3 text-[13px] text-white/60 hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </>
   )
 }
