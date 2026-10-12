@@ -6,8 +6,8 @@
  * - Every link targets a real route or the shared truthful info dialogs.
  * - The Get the App column reuses the SHARED PWA install handler
  *   (@/lib/pwa-install) — the same one the header uses. No fake store badges.
- * - Legal pages are the supplied DRAFTS: clearly labeled, unpublished, with
- *   the exact list of missing owner details (see src/lib/legal-drafts.ts).
+ * - Legal pages are published with owner-verified entity details
+ *   (see src/lib/legal-drafts.ts) — no fabricated registrations or licenses.
  * - No fabricated contacts, registrations, policies, socials or licenses.
  */
 import { useEffect, useState } from "react"
@@ -119,10 +119,9 @@ export function Footer() {
             <FooterLink onClick={() => openInfo("brand")}>Brand Assets</FooterLink>
           </nav>
 
-          {/* legal — supplied drafts, kept unpublished */}
+          {/* legal — published pages with owner-verified entity details */}
           <nav aria-label="Legal" className="flex flex-col items-start gap-1.5">
             <h2 className="mb-1 text-xs font-bold text-[#f5f6f8]">Legal</h2>
-            <p className="mb-1 text-[9px] text-[#cba5b4]">Draft policy pages — pending owner details</p>
             <FooterLink onClick={() => openInfo("legal:terms")}>Terms of Service</FooterLink>
             <FooterLink onClick={() => openInfo("legal:privacy")}>Privacy Policy</FooterLink>
             <FooterLink onClick={() => openInfo("legal:cookies")}>Cookie Policy</FooterLink>
@@ -150,9 +149,15 @@ export function Footer() {
         </div>
 
         <div className="mt-6 flex flex-col justify-between gap-1.5 border-t border-white/15 pt-3 text-[10px] text-[#798394] max-[700px]:flex-col max-[700px]:gap-1.5 md:flex-row">
-          <span>© {year} StreamPlay. All rights reserved.</span>
+          <span>© {year} PlayBeat Digital (Private) Limited. All rights reserved.</span>
           <span>Entertainment, made simple.</span>
         </div>
+
+        <p className="mt-1.5 text-[9px] leading-relaxed text-[#6b7280]">
+          StreamPlay is operated by PlayBeat Digital (Private) Limited · SECP Inc. No.
+          0336349 · NTN J022405 (RTO Abbottabad) · Registered office: House 334, Street 06,
+          Jinnahabad, Abbottabad, Khyber Pakhtunkhwa 22010, Pakistan.
+        </p>
 
         <details className="mt-3 text-[10px] text-[#858b9a]">
           <summary className="cursor-pointer select-none hover:text-[#ff315f]">Artwork credits</summary>

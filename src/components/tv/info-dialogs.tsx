@@ -4,13 +4,13 @@
  * Shared truthful info dialogs (Devices, Notifications, Help, Company, Legal).
  * One host dialog + a tiny module store — any header/footer button opens the
  * same instance. All copy describes ACTUAL product capabilities: no fabricated
- * contacts, registrations, accounts, payments or licenses. Legal pages are the
- * supplied DRAFTS, clearly labeled and kept unpublished pending owner details.
+ * contacts, registrations, accounts, payments or licenses. Legal pages carry
+ * owner-verified entity details (see src/lib/legal-drafts.ts).
  */
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
 import { X } from "lucide-react"
-import { LEGAL_DRAFTS, MISSING_LEGAL_DETAILS } from "@/lib/legal-drafts"
+import { LEGAL_DRAFTS } from "@/lib/legal-drafts"
 import { useStreamPlay } from "@/lib/store"
 
 interface InfoState {
@@ -104,7 +104,15 @@ const CONTENT: Record<string, { title: string; rows: Row[] }> = {
     title: "Contact Us",
     rows: [
       {
-        p: "Support contact details have not been configured yet. When an official support address is published it will appear here — no placeholder addresses are shown on purpose.",
+        p: "For help with playback, channels, the catalog or anything else in the app, write to our support team:",
+        links: [{ label: "support@playbeatdigital.store", href: "mailto:support@playbeatdigital.store" }],
+      },
+      {
+        p: "For legal matters — copyright/takedown reports, privacy requests or compliance concerns — use:",
+        links: [{ label: "admin@playbeatdigital.store", href: "mailto:admin@playbeatdigital.store" }],
+      },
+      {
+        p: "Postal address: PlayBeat Digital (Private) Limited, House 334, Street 06, Jinnahabad, Abbottabad, Khyber Pakhtunkhwa 22010, Pakistan.",
       },
     ],
   },
@@ -113,6 +121,9 @@ const CONTENT: Record<string, { title: string; rows: Row[] }> = {
     rows: [
       {
         p: "StreamPlay brings free, publicly available television into one cinematic interface: 10,000+ live channels alongside a large on-demand catalogue of movies and series.",
+      },
+      {
+        p: "StreamPlay is operated by PlayBeat Digital (Private) Limited — a private limited company incorporated in Pakistan (SECP Inc. No. 0336349).",
       },
       {
         p: "StreamPlay hosts no content. Live channels are curated from the open-source iptv-org and Free-TV indexes (CC0-licensed data), and on-demand titles are served through the platform's own relays. Availability varies by title and region.",
@@ -216,16 +227,24 @@ export function InfoDialogHost() {
               <h2 id="sp-info-title" className="pr-10 text-xl font-bold tracking-tight">
                 {legal.title}
               </h2>
-              <p className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-200">
-                <strong className="font-semibold">Unpublished draft</strong> — supplied with the
-                footer pack and awaiting owner details ({MISSING_LEGAL_DETAILS.join(", ")}). This is
-                not a published policy.
-              </p>
               <div className="mt-4 space-y-3.5 text-[13.5px] text-white/75">
                 {legal.sections.map((row, i) => (
                   <div key={i}>
                     {row.h && <h3 className="mb-1 font-semibold text-white">{row.h}</h3>}
                     <p>{row.p}</p>
+                    {row.links && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {row.links.map((l) => (
+                          <a
+                            key={l.href}
+                            href={l.href}
+                            className="text-xs font-semibold text-[#ff567a] underline-offset-4 hover:underline"
+                          >
+                            {l.label} →
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
