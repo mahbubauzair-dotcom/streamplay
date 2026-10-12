@@ -24,7 +24,7 @@ export function Navbar() {
 
   useEffect(() => {
     const onResize = () => {
-      if (window.innerWidth > 760) setMenuOpen(false)
+      if (window.innerWidth > 900) setMenuOpen(false)
     }
     window.addEventListener("resize", onResize)
     return () => window.removeEventListener("resize", onResize)
@@ -153,12 +153,12 @@ export function Navbar() {
         </button>
 
         {/* desktop nav */}
-        <nav aria-label="Main navigation" className="ml-auto hidden items-center gap-[clamp(14px,2.2vw,30px)] min-[760px]:flex">
+        <nav aria-label="Main navigation" className="ml-auto hidden items-center gap-[clamp(14px,2.2vw,30px)] min-[900px]:flex">
           {links}
         </nav>
 
         {/* actions */}
-        <div className={cn("flex flex-none items-center gap-[clamp(10px,1.5vw,20px)]", "min-[760px]:ml-0 ml-auto")}>
+        <div className={cn("flex flex-none items-center gap-[clamp(10px,1.5vw,20px)]", "min-[900px]:ml-0 ml-auto")}>
           <button
             onClick={() => setSearchOpen(true)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-[#e9edf5] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring"
@@ -187,7 +187,7 @@ export function Navbar() {
           </button>
           <button
             onClick={() => setMenuOpen((o) => !o)}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[#e9edf5] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring min-[760px]:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[#e9edf5] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring min-[900px]:hidden"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             aria-controls="sp-mobile-nav"
@@ -202,7 +202,7 @@ export function Navbar() {
         id="sp-mobile-nav"
         aria-label="Mobile navigation"
         hidden={!menuOpen}
-        className="absolute inset-x-0 top-full max-h-[calc(100svh-62px)] overflow-y-auto border-t border-white/10 bg-[oklch(0.15_0.02_262/0.98)] backdrop-blur-xl min-[760px]:hidden"
+        className="absolute inset-x-0 top-full max-h-[calc(100svh-62px)] overflow-y-auto border-t border-white/10 bg-[oklch(0.15_0.02_262/0.98)] backdrop-blur-xl min-[900px]:hidden"
       >
         <div className="grid grid-cols-1 gap-1 px-4 py-3">
           <MobileLink icon={House} label="Home" active={activeName === "home"} onClick={() => { setMenuOpen(false); navigate("#/") }} />
