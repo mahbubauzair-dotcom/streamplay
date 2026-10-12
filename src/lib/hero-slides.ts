@@ -150,19 +150,21 @@ export const HERO_SLIDES: HeroSlide[] = [
   },
   {
     id: "livetv",
-    title: "Bloomberg TV",
+    title: "CNN",
     subtitle: "Live · 24/7",
     tag: "Live Channel",
-    genre: "Live · News · Business",
+    genre: "Live · News · Breaking",
     language: "English",
     description:
-      "Round-the-clock global business and markets coverage, streaming live from the open channel directory.",
+      "Breaking news and live coverage from around the world, streaming 24/7 from the open channel directory.",
     hero: "/hero/live-tv.jpg",
     thumb: "/hero/live-tv-t.jpg",
     portrait: false,
-    short: "Bloomberg TV",
-    // Probe-verified live channel (all 4 sources returned valid HLS manifests).
-    cta: { label: "Watch live", href: "#/watch/BloombergTV.us", kind: "watch" },
-    credit: { label: "Bloomberg — official public live stream", href: "https://www.bloomberg.com/live" },
+    short: "CNN",
+    // Probe-verified live channel: source 1 returns a valid HLS master with
+    // browser-playable H.264 (avc1). Bloomberg 2160p is HEVC (no Chrome playback)
+    // so CNN was chosen for this CTA instead.
+    cta: { label: "Watch live", href: "#/watch/CNN.us", kind: "watch" },
+    credit: { label: "CNN — official public live stream", href: "https://www.cnn.com/tv" },
   },
 ]
