@@ -8,8 +8,8 @@
 //   - Kohrra             -> series id 6343 (season 2 present: 6 episodes) → show page
 //   - Hoppers            -> movies id 1058382 (EN HDRip, 2026) → playable detail page
 //   - IPL / T20 Cricket  -> editorial spotlight; sports category has 404 live channels
-//   - Bloomberg TV       -> live channel id BloombergTV.us; ALL 4 manifest sources
-//                           probe-verified working 2026-10-12 (scripts/probe_channels.py)
+//   - CNN                -> live channel id CNN.us; source 1 probe-verified working
+//                           with browser-playable H.264 2026-10-12 (scripts/probe_channels.py)
 //                           -> honest "Watch live" CTA to the real watch route
 //
 // CTAs never imply a title is playable or a match is live unless a verified
