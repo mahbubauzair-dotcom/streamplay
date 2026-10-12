@@ -12,6 +12,7 @@ import { ViewMovies } from "@/components/views/view-movies"
 import { ViewSeries } from "@/components/views/view-series"
 import { ViewMovie } from "@/components/views/view-movie"
 import { ViewShow } from "@/components/views/view-show"
+import { InfoDialogHost } from "@/components/tv/info-dialogs"
 import { fetchMeta } from "@/lib/api"
 import { useHashRoute } from "@/lib/router"
 import { hydrateStore, useStreamPlay } from "@/lib/store"
@@ -58,6 +59,7 @@ export default function Home() {
       </main>
       <Footer />
       <SearchPalette />
+      <InfoDialogHost />
     </>
   )
 }
