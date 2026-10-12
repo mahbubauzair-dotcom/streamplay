@@ -1,15 +1,16 @@
 "use client"
 
 /**
- * StreamPlay homepage — approved 2026 redesign.
- * Spotlight hero (six verified slides) + six sections wired to REAL data:
+ * StreamPlay homepage — approved 2026 redesign + owner additions (2026-10-12).
+ * Spotlight hero (seven verified slides) + sections wired to REAL data:
  *   1. Continue Watching — real playback progress (localStorage) with resume,
  *      falling back to recently-watched channels, else an honest empty state
  *   2. Trending Now — highest-ranked live channels (catalogue score)
  *   3. Live TV — sports/live channels + the full directory card
  *   4. Movies — real Zeo catalogue (deduped), View all → #/movies
- *   5. Series — real Zeo series, View all → #/series
- *   6. New Releases — newest release years, honestly labeled
+ *   5. Animated Movies — real "Animation" category rail, View all → #/movies?cat=Animation
+ *   6. Series — real Zeo series, View all → #/series
+ *   7. New Releases — newest release years, honestly labeled
  */
 import { useEffect, useState } from "react"
 import { SpotlightHero } from "@/components/home/hero"
@@ -32,6 +33,7 @@ export function ViewHome() {
         <TrendingRow />
         <LiveTvRow />
         <MoviesRow />
+        <AnimationRow />
         <SeriesRow />
         <NewReleasesRow />
       </div>
@@ -130,14 +132,19 @@ function TrendingRow() {
 // ---------- 3. Live TV ----------
 
 function LiveTvRow() {
-  const { countryNames } = useCatalogLookups()
+  const { countryNames, meta } = useCatalogLookups()
   const sports = useRail({ category: "sports", limit: RAIL_SIZE - 1 })
+  const healthy = meta?.stats?.healthy
 
   return (
     <HomeRow
       id="sp-livetv"
       title="Live TV"
-      subtitle="Explore sports and live television — 10,000+ channels in the full directory."
+      subtitle={
+        healthy
+          ? `Explore sports and live television — ${healthy.toLocaleString()} channels recently confirmed working, ranked first in the full 10,000+ directory.`
+          : "Explore sports and live television — 10,000+ channels in the full directory."
+      }
       onViewAll={() => navigate("#/browse")}
     >
       {!sports ? (
@@ -194,7 +201,47 @@ function MoviesRow() {
   )
 }
 
-// ---------- 5. Series ----------
+// ---------- 5. Animated Movies ----------
+
+function AnimationRow() {
+  const [data, setData] = useState<{ items: VodMovie[]; total: number } | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchVodMovies({ cat: "Animation", sort: "az", limit: RAIL_SIZE, signal: ac.signal })
+      .then((page) => setData({ items: page.items, total: page.total }))
+      .catch(() => setFailed(true))
+    return () => ac.abort()
+  }, [])
+
+  return (
+    <HomeRow
+      title="Animated Movies"
+      subtitle={
+        data
+          ? `Animation, anime and family favourites — ${data.total.toLocaleString()} titles in the catalogue.`
+          : "Animation, anime and family favourites from the movie catalogue."
+      }
+      onViewAll={() => navigate("#/movies?cat=Animation")}
+    >
+      {!data && !failed && <RailSkeleton variant="poster" label="Animated Movies" />}
+      {failed && <LoadNote label="animated movies" />}
+      {data &&
+        data.items.map((m) => (
+          <PosterCard
+            key={m.id}
+            href={`#/movie/${m.id}`}
+            logo={m.logo || undefined}
+            name={m.name}
+            meta={[m.year, m.quality].filter(Boolean).join(" · ") || undefined}
+          />
+        ))}
+    </HomeRow>
+  )
+}
+
+// ---------- 6. Series ----------
 
 function SeriesRow() {
   const [data, setData] = useState<{ items: VodSeries[]; total: number } | null>(null)
@@ -234,7 +281,7 @@ function SeriesRow() {
   )
 }
 
-// ---------- 6. New Releases ----------
+// ---------- 7. New Releases ----------
 
 function NewReleasesRow() {
   const [items, setItems] = useState<VodMovie[] | null>(null)

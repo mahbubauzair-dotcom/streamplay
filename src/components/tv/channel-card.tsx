@@ -79,6 +79,15 @@ function ChannelCardInner({ channel, countryName, className }: ChannelCardProps)
               <BadgeCheck className="h-4 w-4 text-amber-400 drop-shadow" />
             </span>
           )}
+          {channel.health === 1 && (
+            <span
+              title="Manifest check confirmed this channel working recently"
+              className="flex items-center gap-1 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wide text-emerald-300 backdrop-blur-sm"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              OK
+            </span>
+          )}
         </div>
 
         {/* top-right: favorite */}

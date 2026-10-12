@@ -8,6 +8,9 @@
 //   - Kohrra             -> series id 6343 (season 2 present: 6 episodes) → show page
 //   - Hoppers            -> movies id 1058382 (EN HDRip, 2026) → playable detail page
 //   - IPL / T20 Cricket  -> editorial spotlight; sports category has 404 live channels
+//   - Bloomberg TV       -> live channel id BloombergTV.us; ALL 4 manifest sources
+//                           probe-verified working 2026-10-12 (scripts/probe_channels.py)
+//                           -> honest "Watch live" CTA to the real watch route
 //
 // CTAs never imply a title is playable or a match is live unless a verified
 // source exists (Drishyam 3, Hoppers and Project Hail Mary were playback-tested
@@ -144,5 +147,22 @@ export const HERO_SLIDES: HeroSlide[] = [
       label: "Sony Pictures / Dolby · Project Hail Mary",
       href: "https://www.sonypictures.co.uk/movies/project-hail-mary",
     },
+  },
+  {
+    id: "livetv",
+    title: "Bloomberg TV",
+    subtitle: "Live · 24/7",
+    tag: "Live Channel",
+    genre: "Live · News · Business",
+    language: "English",
+    description:
+      "Round-the-clock global business and markets coverage, streaming live from the open channel directory.",
+    hero: "/hero/live-tv.jpg",
+    thumb: "/hero/live-tv-t.jpg",
+    portrait: false,
+    short: "Bloomberg TV",
+    // Probe-verified live channel (all 4 sources returned valid HLS manifests).
+    cta: { label: "Watch live", href: "#/watch/BloombergTV.us", kind: "watch" },
+    credit: { label: "Bloomberg — official public live stream", href: "https://www.bloomberg.com/live" },
   },
 ]
