@@ -81,3 +81,6 @@ tests/
 # (see scripts/ensure-zeodb.mjs).
 data/zeo/*
 !data/zeo/zeo.db.gz
+
+# scaffolding env (never commit)
+.env
