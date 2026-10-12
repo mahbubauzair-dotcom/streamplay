@@ -26,6 +26,8 @@ export interface ChannelListItem {
   score: number
   /** number of available sources */
   nsrc: number
+  /** 1 = manifest probe confirmed this channel working (see data/channel_health.json) */
+  health?: 1
 }
 
 export interface ChannelFull extends ChannelListItem {
@@ -58,6 +60,10 @@ export interface CatalogMeta {
     https: number
     countries: number
     categories: number
+    /** channels whose manifest was confirmed working at the last probe run */
+    healthy?: number
+    /** ISO date of the last probe run */
+    healthyCheckedAt?: string
   }
   generatedAt: string
   /** Logo hostnames present in the catalog (used by the logo proxy allow-list). */

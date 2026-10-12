@@ -2,7 +2,8 @@
 
 /**
  * StreamPlay spotlight hero — React implementation of the approved design
- * (StreamPlay-Final.html). Six slides, crossfade, thumbnail strip, prev/pause/
+ * (StreamPlay-Final.html). Seven slides (six approved + owner-added live channel),
+ * crossfade, thumbnail strip, prev/pause/
  * next controls, keyboard arrows, touch swipe, hover/focus/hidden/dialog pause
  * and prefers-reduced-motion support.
  *
@@ -258,7 +259,7 @@ export function SpotlightHero() {
             ref={thumbsRef}
             role="group"
             aria-label="Choose a featured title"
-            className="grid grid-cols-6 gap-3 max-[1000px]:flex max-[1000px]:gap-2 max-[1000px]:overflow-x-auto max-[1000px]:pb-1 max-[1000px]:[scrollbar-width:none] max-[1000px]:[&::-webkit-scrollbar]:hidden"
+            className="grid grid-cols-7 gap-2.5 max-[1000px]:flex max-[1000px]:gap-2 max-[1000px]:overflow-x-auto max-[1000px]:pb-1 max-[1000px]:[scrollbar-width:none] max-[1000px]:[&::-webkit-scrollbar]:hidden"
           >
             {HERO_SLIDES.map((s, i) => {
               const active = i === index

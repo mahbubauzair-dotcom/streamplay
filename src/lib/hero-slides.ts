@@ -8,6 +8,9 @@
 //   - Kohrra             -> series id 6343 (season 2 present: 6 episodes) → show page
 //   - Hoppers            -> movies id 1058382 (EN HDRip, 2026) → playable detail page
 //   - IPL / T20 Cricket  -> editorial spotlight; sports category has 404 live channels
+//   - CNN                -> live channel id CNN.us; source 1 probe-verified working
+//                           with browser-playable H.264 2026-10-12 (scripts/probe_channels.py)
+//                           -> honest "Watch live" CTA to the real watch route
 //
 // CTAs never imply a title is playable or a match is live unless a verified
 // source exists (Drishyam 3, Hoppers and Project Hail Mary were playback-tested
@@ -144,5 +147,24 @@ export const HERO_SLIDES: HeroSlide[] = [
       label: "Sony Pictures / Dolby · Project Hail Mary",
       href: "https://www.sonypictures.co.uk/movies/project-hail-mary",
     },
+  },
+  {
+    id: "livetv",
+    title: "CNN",
+    subtitle: "Live · 24/7",
+    tag: "Live Channel",
+    genre: "Live · News · Breaking",
+    language: "English",
+    description:
+      "Breaking news and live coverage from around the world, streaming 24/7 from the open channel directory.",
+    hero: "/hero/live-tv.jpg",
+    thumb: "/hero/live-tv-t.jpg",
+    portrait: false,
+    short: "CNN",
+    // Probe-verified live channel: source 1 returns a valid HLS master with
+    // browser-playable H.264 (avc1). Bloomberg 2160p is HEVC (no Chrome playback)
+    // so CNN was chosen for this CTA instead.
+    cta: { label: "Watch live", href: "#/watch/CNN.us", kind: "watch" },
+    credit: { label: "CNN — official public live stream", href: "https://www.cnn.com/tv" },
   },
 ]

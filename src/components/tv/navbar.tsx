@@ -2,7 +2,7 @@
 
 /**
  * StreamPlay header — approved 2026 redesign.
- * Home · Watch · Live TV · Cinema · My List · Devices, functional search,
+ * Home · Watch · Live TV · Movies · My List · Devices, functional search,
  * truthful notifications, and the SHARED PWA install control (single handler
  * in @/lib/pwa-install, same as the footer). Live TV scrolls to the homepage
  * section; every other label maps to a real route. Old deep links (#/,
@@ -110,7 +110,7 @@ export function Navbar() {
         Live TV
       </button>
       <button onClick={() => { setMenuOpen(false); navigate("#/movies") }} className={linkCls(activeName === "cinema")} aria-current={activeName === "cinema" ? "page" : undefined}>
-        Cinema {underline(activeName === "cinema")}
+        Movies {underline(activeName === "cinema")}
       </button>
       <button onClick={() => { setMenuOpen(false); navigate("#/favorites") }} className={linkCls(activeName === "mylist")} aria-current={activeName === "mylist" ? "page" : undefined}>
         My List {favCount > 0 && <span className="ml-1 rounded-full bg-[#ee0a3b1f] px-1.5 py-px font-mono text-[10px] text-[#ff567a]">{favCount}</span>}
@@ -205,7 +205,7 @@ export function Navbar() {
           <MobileLink icon={House} label="Home" active={activeName === "home"} onClick={() => { setMenuOpen(false); navigate("#/") }} />
           <MobileLink icon={ListVideo} label="Watch" active={activeName === "browse"} onClick={() => { setMenuOpen(false); navigate("#/browse") }} />
           <MobileLink icon={Radio} label="Live TV" onClick={goLiveTv} />
-          <MobileLink icon={Clapperboard} label="Cinema" active={activeName === "cinema"} onClick={() => { setMenuOpen(false); navigate("#/movies") }} />
+          <MobileLink icon={Clapperboard} label="Movies" active={activeName === "cinema"} onClick={() => { setMenuOpen(false); navigate("#/movies") }} />
           <MobileLink icon={MonitorPlay} label="Series" active={activeName === "series"} onClick={() => { setMenuOpen(false); navigate("#/series") }} />
           <MobileLink icon={Heart} label="My List" badge={favCount > 0 ? favCount : undefined} active={activeName === "mylist"} onClick={() => { setMenuOpen(false); navigate("#/favorites") }} />
           <MobileLink icon={MonitorSmartphone} label="Devices" onClick={() => { setMenuOpen(false); openInfo("devices") }} />

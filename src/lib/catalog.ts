@@ -31,6 +31,9 @@ interface CatalogCache {
   byId: Map<string, StoredChannel>
   meta: CatalogMeta
   allHosts: Set<string>
+  /** ids whose manifest probe confirmed working (data/channel_health.json) */
+  healthy: Set<string>
+  healthyCheckedAt: string | null
 }
 
 const globalForCatalog = globalThis as unknown as { __streamPlayCatalog?: CatalogCache }
@@ -40,6 +43,16 @@ function load(): CatalogCache {
   const dataDir = path.join(process.cwd(), "data")
   const channels: StoredChannel[] = JSON.parse(fs.readFileSync(path.join(dataDir, "channels.json"), "utf-8"))
   const meta: CatalogMeta = JSON.parse(fs.readFileSync(path.join(dataDir, "meta.json"), "utf-8"))
+  // Optional probe results — absent file simply means no health data is applied.
+  let healthy = new Set<string>()
+  let healthyCheckedAt: string | null = null
+  try {
+    const probe = JSON.parse(fs.readFileSync(path.join(dataDir, "channel_health.json"), "utf-8"))
+    healthy = new Set(Object.keys(probe.ok ?? {}))
+    healthyCheckedAt = probe.generatedAt ? new Date(probe.generatedAt * 1000).toISOString() : null
+  } catch {
+    /* no health data — fine */
+  }
   const byId = new Map<string, StoredChannel>()
   const allHosts = new Set<string>()
   for (const c of channels) {
@@ -52,7 +65,7 @@ function load(): CatalogCache {
       }
     }
   }
-  const cache: CatalogCache = { channels, byId, meta, allHosts }
+  const cache: CatalogCache = { channels, byId, meta, allHosts, healthy, healthyCheckedAt }
   globalForCatalog.__streamPlayCatalog = cache
   return cache
 }
@@ -68,6 +81,7 @@ function toItem(c: StoredChannel): ChannelListItem {
     verified: c.verified,
     score: c.score,
     nsrc: c.sources.length,
+    ...(load().healthy.has(c.id) ? { health: 1 as const } : {}),
   }
 }
 
@@ -102,7 +116,14 @@ function sortKeySeed(sort: SortKey | undefined): number {
 }
 
 export function getMeta(): CatalogMeta {
-  return load().meta
+  const { meta, healthy, healthyCheckedAt } = load()
+  if (healthy.size > 0) {
+    return {
+      ...meta,
+      stats: { ...meta.stats, healthy: healthy.size, healthyCheckedAt: healthyCheckedAt ?? undefined },
+    }
+  }
+  return meta
 }
 
 export interface QueryResult {
@@ -141,7 +162,15 @@ export function queryChannels(params: BrowseParams): QueryResult {
     pool = [...pool].sort((a, b) => a.name.localeCompare(b.name))
   } else if (sort === "shuffle") {
     pool = seededShuffle(pool, sortKeySeed(sort))
-  } // relevance = stored order (score desc, name asc)
+  } else {
+    // relevance — probe-confirmed-working channels first, stored score order within
+    // each group. Unchecked channels keep their normal ranking (a probe miss from
+    // one vantage point is not proof a channel is down).
+    const { healthy } = load()
+    if (healthy.size > 0) {
+      pool = [...pool.filter((c) => healthy.has(c.id)), ...pool.filter((c) => !healthy.has(c.id))]
+    }
+  }
 
   const total = pool.length
   const start = (page - 1) * limit
