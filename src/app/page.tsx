@@ -13,6 +13,7 @@ import { ViewSeries } from "@/components/views/view-series"
 import { ViewMovie } from "@/components/views/view-movie"
 import { ViewShow } from "@/components/views/view-show"
 import { ViewAdmin } from "@/components/views/view-admin"
+import { ViewSeo } from "@/components/views/view-seo"
 import { InfoDialogHost } from "@/components/tv/info-dialogs"
 import { BottomNav } from "@/components/tv/bottom-nav"
 import { fetchMeta } from "@/lib/api"
@@ -59,6 +60,7 @@ export default function Home() {
         {route.name === "movie" && <ViewMovie key={`movie-${route.id}`} id={route.id} />}
         {route.name === "show" && <ViewShow key={`show-${route.id}-${route.play}`} id={route.id} play={route.play} />}
         {route.name === "admin" && <ViewAdmin key="admin" />}
+        {route.name === "seo" && <ViewSeo key="seo" />}
       </main>
       <Footer />
       <SearchPalette />

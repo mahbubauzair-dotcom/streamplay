@@ -10,11 +10,12 @@
  * instead of pretending.
  */
 import { useCallback, useEffect, useState } from "react"
-import { Eye, EyeOff, RefreshCw, Search, ShieldCheck } from "lucide-react"
+import { Eye, EyeOff, Gauge, RefreshCw, Search, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ChannelCard } from "@/components/tv/channel-card"
+import { navigate } from "@/lib/router"
 import type { ChannelListItem } from "@/lib/types"
 
 const TOKEN_KEY = "streamplay:admin-token"
@@ -169,14 +170,19 @@ export function ViewAdmin() {
             {items === null ? "Loading…" : `${total.toLocaleString()} channels · unlisted channels hidden from the public directory`}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void search(q, token)}
-          className="gap-1.5"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh flags
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => navigate("#/admin/seo")} className="rounded-full border-white/15 bg-white/5">
+            <Gauge className="mr-2 h-4 w-4" /> SEO Audit
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void search(q, token)}
+            className="gap-1.5"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh flags
+          </Button>
+        </div>
       </div>
 
       <form

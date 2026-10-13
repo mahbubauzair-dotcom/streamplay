@@ -9,6 +9,7 @@ export type Route =
   | { name: "home" }
   | { name: "browse"; params: BrowseQuery }
   | { name: "admin" }
+  | { name: "seo" }
   | { name: "watch"; id: string }
   | { name: "favorites" }
   | { name: "movies"; params: MoviesQuery }
@@ -63,6 +64,7 @@ export function parseHash(hash: string): Route {
   }
   if (pathPart === "/favorites") return { name: "favorites" }
   if (pathPart === "/admin/streams" || pathPart === "/admin") return { name: "admin" }
+  if (pathPart === "/admin/seo") return { name: "seo" }
   if (pathPart === "/movies") {
     return {
       name: "movies",

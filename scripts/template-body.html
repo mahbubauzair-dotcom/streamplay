@@ -1,0 +1,101 @@
+<body>
+<a class="skip" href="#browse">Skip to titles</a>
+<svg aria-hidden="true" style="display:none"><defs>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M10 4H4v16h16v-6"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+</defs></svg>
+<header class="sp-header" role="banner">
+  <div class="sp-header-inner">
+    <a class="sp-header-brand" href="#home" aria-label="StreamPlay Home">
+      <span class="sp-header-logo" aria-hidden="true">S</span>
+      <span class="sp-header-wordmark">Stream<span>Play</span></span>
+    </a>
+
+    <nav class="sp-header-nav" aria-label="Main navigation">
+      <a class="is-active" href="#home" aria-current="page">Home</a>
+      <a href="#browse" data-nav-filter="all">Watch</a>
+      <a href="#livetv">Live TV</a>
+      <a href="#movies" data-nav-filter="movie">Cinema</a>
+      <a href="#mylist">My List</a>
+      <button class="sp-nav-button" type="button" data-help="devices">Devices</button>
+    </nav>
+
+    <div class="sp-header-actions">
+      <button class="sp-header-icon" type="button" id="searchToggle" aria-label="Search" title="Search" aria-expanded="false" aria-controls="searchPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6"></circle><path d="m16 16 4.4 4.4"></path></svg>
+      </button>
+      <button class="sp-header-icon sp-notifications" type="button" aria-label="Notifications" title="Notifications" data-help="notifications">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
+        <span class="sp-notification-dot" aria-hidden="true" hidden></span>
+      </button>
+      <button class="sp-header-install" id="spHeaderInstallApp" type="button" aria-label="Install StreamPlay" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"></path><path d="m7 9 5 5 5-5"></path><path d="M5 17v3h14v-3"></path></svg>
+        <span>Install App</span>
+      </button>
+      <button class="sp-mobile-menu" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav" id="menuToggle">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+      </button>
+    </div>
+  </div>
+
+  <nav class="sp-mobile-nav" id="mobileNav" aria-label="Mobile navigation" hidden>
+    <a href="#home">Home</a>
+    <a href="#browse" data-nav-filter="all">Watch</a>
+    <a href="#livetv">Live TV</a>
+    <a href="#movies" data-nav-filter="movie">Cinema</a>
+    <a href="#mylist">My List</a>
+    <button class="sp-nav-button" type="button" data-help="devices">Devices</button>
+  </nav>
+<div class="search-box" id="searchPanel" hidden><form class="search-form" id="searchForm" role="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="searchInput" type="search" aria-label="Search titles, sports and genres" placeholder="Search titles, sports, genres…" autocomplete="off"><button type="submit">Search</button></form></div>
+
+</header>
+<noscript><div class="noscript">Please enable JavaScript to browse the six featured titles, search and save your list.</div></noscript>
+<section class="hero" id="home" aria-roledescription="carousel" aria-label="Featured titles" tabindex="0">
+<div id="slides" class="slides"></div>
+<div class="hero-bottom"><div class="wrap"><div class="carousel-top"><div class="carousel-label">THE SPOTLIGHT <span id="slideCount">01 / 06</span></div><div class="carousel-controls"><button class="icon-btn" id="prevBtn" aria-label="Previous featured title"><svg><use href="#i-left"/></svg></button><button class="icon-btn" id="pauseBtn" aria-label="Pause automatic slides" aria-pressed="false"><svg><use href="#i-pause"/></svg></button><button class="icon-btn" id="nextBtn" aria-label="Next featured title"><svg><use href="#i-right"/></svg></button></div></div><div id="heroThumbs" class="hero-thumbs" aria-label="Choose a featured title"></div></div></div>
+</section>
+<main class="wrap">
+<section id="continue" class="content-section" aria-labelledby="continueHeading"><div class="section-heading"><div><h2 id="continueHeading">Continue Watching</h2><p>Pick up right where you left off.</p></div><div class="row-actions"><button class="text-link row-view" data-view="history">View all <svg aria-hidden="true"><use href="#i-right"/></svg></button><button class="icon-btn row-arrow" data-row="continueRow" data-direction="-1" aria-label="Previous Continue Watching titles"><svg><use href="#i-left"/></svg></button><button class="icon-btn row-arrow" data-row="continueRow" data-direction="1" aria-label="Next Continue Watching titles"><svg><use href="#i-right"/></svg></button></div></div><div id="continueRow" class="content-rail" aria-label="Continue Watching titles" tabindex="0"></div></section>
+<section id="trending" class="content-section" aria-labelledby="trendingHeading"><div class="section-heading"><div><h2 id="trendingHeading">Trending Now</h2><p>Spotlight picks from the curated collection.</p></div><div class="row-actions"><button class="text-link row-view" data-view="trending">View all <svg aria-hidden="true"><use href="#i-right"/></svg></button><button class="icon-btn row-arrow" data-row="trendingRow" data-direction="-1" aria-label="Previous Trending Now titles"><svg><use href="#i-left"/></svg></button><button class="icon-btn row-arrow" data-row="trendingRow" data-direction="1" aria-label="Next Trending Now titles"><svg><use href="#i-right"/></svg></button></div></div><div id="trendingRow" class="content-rail" aria-label="Trending Now titles" tabindex="0"></div></section>
+<section id="livetv" class="content-section" aria-labelledby="livetvHeading"><div class="section-heading"><div><h2 id="livetvHeading">Live TV</h2><p>Explore sports and live television.</p></div><div class="row-actions"><button class="text-link row-view" data-view="live">View all <svg aria-hidden="true"><use href="#i-right"/></svg></button><button class="icon-btn row-arrow" data-row="livetvRow" data-direction="-1" aria-label="Previous Live TV titles"><svg><use href="#i-left"/></svg></button><button class="icon-btn row-arrow" data-row="livetvRow" data-direction="1" aria-label="Next Live TV titles"><svg><use href="#i-right"/></svg></button></div></div><div id="livetvRow" class="content-rail" aria-label="Live TV titles" tabindex="0"></div></section>
+<section id="movies" class="content-section" aria-labelledby="moviesHeading"><div class="section-heading"><div><h2 id="moviesHeading">Movies</h2><p>Thrillers, space adventures and family favourites.</p></div><div class="row-actions"><button class="text-link row-view" data-view="movie">View all <svg aria-hidden="true"><use href="#i-right"/></svg></button><button class="icon-btn row-arrow" data-row="moviesRow" data-direction="-1" aria-label="Previous Movies titles"><svg><use href="#i-left"/></svg></button><button class="icon-btn row-arrow" data-row="moviesRow" data-direction="1" aria-label="Next Movies titles"><svg><use href="#i-right"/></svg></button></div></div><div id="moviesRow" class="content-rail" aria-label="Movies titles" tabindex="0"></div></section>
+<section id="series" class="content-section" aria-labelledby="seriesHeading"><div class="section-heading"><div><h2 id="seriesHeading">Series</h2><p>Your next story, one episode at a time.</p></div><div class="row-actions"><button class="text-link row-view" data-view="series">View all <svg aria-hidden="true"><use href="#i-right"/></svg></button><button class="icon-btn row-arrow" data-row="seriesRow" data-direction="-1" aria-label="Previous Series titles"><svg><use href="#i-left"/></svg></button><button class="icon-btn row-arrow" data-row="seriesRow" data-direction="1" aria-label="Next Series titles"><svg><use href="#i-right"/></svg></button></div></div><div id="seriesRow" class="content-rail" aria-label="Series titles" tabindex="0"></div></section>
+<section id="newreleases" class="content-section" aria-labelledby="newreleasesHeading"><div class="section-heading"><div><h2 id="newreleasesHeading">New Releases</h2><p>Recently added to this collection.</p></div><div class="row-actions"><button class="text-link row-view" data-view="new">View all <svg aria-hidden="true"><use href="#i-right"/></svg></button><button class="icon-btn row-arrow" data-row="newreleasesRow" data-direction="-1" aria-label="Previous New Releases titles"><svg><use href="#i-left"/></svg></button><button class="icon-btn row-arrow" data-row="newreleasesRow" data-direction="1" aria-label="Next New Releases titles"><svg><use href="#i-right"/></svg></button></div></div><div id="newreleasesRow" class="content-rail" aria-label="New Releases titles" tabindex="0"></div></section>
+<section id="browse" class="browse" aria-labelledby="browseHeading"><div class="section-heading"><div><h2 id="browseHeading">Explore the collection</h2><p id="searchSummary">Your six spotlight picks, ready to discover.</p></div><button id="clearSearch" class="text-link" style="background:none;padding:0" hidden>Clear search <svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="filter-bar" aria-label="Filter by category"><button class="filter active" data-filter="all" aria-pressed="true">All titles</button><button class="filter" data-filter="movie" aria-pressed="false">Movies</button><button class="filter" data-filter="series" aria-pressed="false">Web Series</button><button class="filter" data-filter="kids" aria-pressed="false">Kids & Family</button><button class="filter" data-filter="live" aria-pressed="false">Sports</button><span id="resultCount" class="count" role="status" aria-live="polite"></span></div><div id="catalogueGrid" class="poster-grid"></div></section>
+<section id="mylist" class="mylist" aria-labelledby="mylistHeading"><div class="section-heading"><div><h2 id="mylistHeading">My List <span id="savedCount" style="color:#868c9b;font-size:14px;margin-left:8px">0</span></h2><p>A little inspiration for later. Saved on this browser.</p></div></div><div id="mylistGrid" class="poster-grid"></div></section>
+</main>
+<!-- StreamPlay responsive footer. Replace placeholder links/contact details before publishing. -->
+<footer class="sp-footer">
+  <div class="sp-footer-inner">
+    <div class="sp-footer-grid">
+      <section class="sp-brand-col">
+        <a class="logo" href="#home" aria-label="StreamPlay home"><img data-logo alt="StreamPlay" width="1774" height="887" loading="lazy"></a>
+        <p>Premium entertainment in one place. Explore Live TV, movies and web series, subject to availability and applicable rights.</p>
+        
+      </section>
+      <nav class="sp-col" aria-label="Explore"><h2>Explore</h2><a href="#home">Home</a><a href="#browse">Browse</a><a href="#livetv">Live TV</a><a href="#movies">Movies</a><a href="#series">Web Series</a><a href="#mylist">My List</a><button type="button" class="sp-footer-link" data-help="devices">Devices</button></nav>
+      <nav class="sp-col" aria-label="Help &amp; Support"><h2>Help &amp; Support</h2><button type="button" class="sp-footer-link" data-help="help">Help Center</button><button type="button" class="sp-footer-link" data-help="profile">Account</button><button type="button" class="sp-footer-link" data-help="devices">Devices</button><button type="button" class="sp-footer-link" data-help="plans">Plans &amp; Pricing</button><button type="button" class="sp-footer-link" data-help="countries">Supported Countries</button><button type="button" class="sp-footer-link" data-help="contact">Contact Us</button></nav>
+      <nav class="sp-col" aria-label="Company"><h2>Company</h2><button type="button" class="sp-footer-link" data-help="about">About StreamPlay</button><button type="button" class="sp-footer-link" data-help="careers">Careers</button><button type="button" class="sp-footer-link" data-help="press">Press</button><button type="button" class="sp-footer-link" data-help="partners">Partners</button><button type="button" class="sp-footer-link" data-help="blog">Blog</button><button type="button" class="sp-footer-link" data-help="brand">Brand Assets</button></nav>
+      <nav class="sp-col" aria-label="Legal"><h2>Legal</h2><span class="sp-draft-label">Draft policy pages</span><button type="button" class="sp-footer-link" data-legal="terms">Terms of Service</button><button type="button" class="sp-footer-link" data-legal="privacy">Privacy Policy</button><button type="button" class="sp-footer-link" data-legal="cookies">Cookie Policy</button><button type="button" class="sp-footer-link" data-legal="content-policy">Content Policy</button><button type="button" class="sp-footer-link" data-legal="dmca">Copyright / DMCA</button><button type="button" class="sp-footer-link" data-legal="compliance">Compliance</button><button type="button" class="sp-footer-link" data-legal="refunds">Refund Policy</button></nav>
+      <section class="sp-app-col"><h2>Download Our App</h2><p>Keep StreamPlay close.</p><button id="spInstallApp" class="sp-install" type="button" hidden>⬇ Install StreamPlay</button><p id="spInstallHint" class="sp-hint">Check your browser menu for available app installation options.</p></section>
+    </div>
+    <div class="sp-bottom"><span>© <span id="spYear">2026</span> StreamPlay. All rights reserved.</span><span>Entertainment, made simple.</span></div>
+<details class="credits"><summary>Artwork credits</summary><p>Title artwork belongs to its respective owners. Cricket image: IPL official gallery. StreamPlay logo supplied by the project owner.</p><div id="artworkCredits"></div></details>
+  </div>
+</footer>
+<dialog id="detailDialog" class="dialog" aria-labelledby="detailTitle"><button class="icon-btn dialog-close" data-close="detailDialog" aria-label="Close title details"><svg><use href="#i-close"/></svg></button><div id="detailContent"></div></dialog>
+<dialog id="helpDialog" class="dialog" aria-labelledby="helpTitle"><button class="icon-btn dialog-close" data-close="helpDialog" aria-label="Close information"><svg><use href="#i-close"/></svg></button><div id="helpContent" class="help-copy"></div></dialog>
+<dialog id="policyDialog" class="dialog" aria-labelledby="policyTitle"><button class="icon-btn dialog-close" data-close="policyDialog" aria-label="Close policy"><svg><use href="#i-close"/></svg></button><div id="policyContent" class="policy-copy"></div></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<!-- Single-file content configuration. Replace streamUrl with a playable MP4/WebM URL;
+     set isLive=true ONLY when the configured sports stream is actually broadcasting.
+     Empty media URLs show truthful availability information instead of a fake player. -->
