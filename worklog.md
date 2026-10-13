@@ -140,3 +140,21 @@ Work Log:
 Stage Summary:
 - HIGH sitemap issue RESOLVED and verified on production; audit now reports only canonical (MEDIUM) + H1 (LOW), both offered as next fix.
 - Test suite restored permanently in-repo: 20/20 pass.
+
+---
+Task ID: 16
+Agent: main (Super Z)
+Task: Google Search Console HTML verification file (owner upload) — production deploy + verification
+
+Work Log:
+- User interrupted SEO-routes task with new spec: add uploaded GSC verification file unchanged, deploy to prod, prove exact-file response.
+- Platform auto-checkout had committed my SEO-routes WIP onto main as becdd22 — moved it to feat/seo-friendly-routes (git branch -f), rewound main to 28bc262 (last verified prod state). WIP preserved on branch; main clean.
+- Copied /tmp/my-project/upload/google0219847aa23e5a49.html → public/ byte-identical (cmp + sha256 99ef0f4a…3159). Working tree contained ONLY this file.
+- Built main: clean; bun test 20/20 pass; local standalone serve: file returned 200 text/html with byte-identical body; homepage 200.
+- Commit 7448fbb pushed to main; Vercel deploy dpl_2hwPjLbLhpGcjLQudV2XJcQnCwEH → READY (production).
+- Production verification: https://stream.playbeatdigital.store/google0219847aa23e5a49.html → 200, text/html, 53 bytes, body byte-identical (sha256 match), NOT the SPA shell/homepage; unknown paths still 404; homepage 200.
+- No claims made about Google-side ownership verification — owner clicks Verify in GSC.
+
+Stage Summary:
+- Verification file LIVE at https://stream.playbeatdigital.store/google0219847aa23e5a49.html (commit 7448fbb, deploy READY).
+- SEO public-routes work intact on feat/seo-friendly-routes (becdd22 WIP: registry/audit/jsonld/pages/middleware/canonical+H1 fixes), tests pending before its preview deploy.
