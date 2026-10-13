@@ -50,6 +50,9 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
   const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mediaRecovered = useRef(false)
+  const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const autoRetried = useRef(false)
+  const autoRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ripples = useRef<Ripple[]>([])
   const lastTap = useRef<{ t: number; x: number } | null>(null)
   const touchStart = useRef<{ x: number; y: number; t: number } | null>(null)
@@ -75,15 +78,34 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
   const attempt = attempts[attemptIdx]
   const currentSrc = attempt?.url
 
+  const clearWatchdog = useCallback(() => {
+    if (watchdog.current) {
+      clearTimeout(watchdog.current)
+      watchdog.current = null
+    }
+  }, [])
+
   const nextAttempt = useCallback(() => {
+    clearWatchdog()
     setAttemptIdx((i) => {
       if (i + 1 >= attempts.length) {
         setStatus("error")
+        // One automatic second pass — IPTV origins fail transiently (cold
+        // origins, rate-limited relays). Without this the user dead-ends on
+        // "Signal lost" for a source that works seconds later.
+        if (!autoRetried.current) {
+          autoRetried.current = true
+          if (autoRetryTimer.current) clearTimeout(autoRetryTimer.current)
+          autoRetryTimer.current = setTimeout(() => {
+            setStatus("connecting")
+            setAttemptIdx(0)
+          }, 2500)
+        }
         return i
       }
       return i + 1
     })
-  }, [attempts.length])
+  }, [attempts.length, clearWatchdog])
 
   const startAttempt = useCallback(
     async (src: PlayAttempt) => {
@@ -92,6 +114,12 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
       setStatus("connecting")
       setStatusNote(src.label)
       mediaRecovered.current = false
+      clearWatchdog()
+      // Watchdog: some failure modes (native-HLS manifest errors on iOS,
+      // hung origins) never fire an error event — without this the player
+      // stalls on "ACQUIRING SIGNAL" forever. No first frame in 12s → next
+      // attempt.
+      watchdog.current = setTimeout(() => nextAttempt(), 12_000)
 
       const url = src.proxied ? proxiedUrl(channel.id, src.url) : src.url
       hlsRef.current?.destroy()
@@ -105,10 +133,13 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
           enableWorker: true,
           lowLatencyMode: true,
           backBufferLength: 60,
-          manifestLoadingTimeOut: 15000,
-          manifestLoadingMaxRetry: 1,
-          levelLoadingMaxRetry: 2,
-          fragLoadingMaxRetry: 4,
+          // Fast-fail dead sources so the chain reaches a live one quickly.
+          // 15s per dead manifest × 8+ attempts meant minutes of
+          // "ACQUIRING SIGNAL" before the error state appeared.
+          manifestLoadingTimeOut: 7000,
+          manifestLoadingMaxRetry: 0,
+          levelLoadingMaxRetry: 1,
+          fragLoadingMaxRetry: 2,
         })
         hlsRef.current = hls
         hls.attachMedia(video)
@@ -150,14 +181,27 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
         nextAttempt()
       }
     },
-    [channel.id, nextAttempt]
+    [channel.id, nextAttempt, clearWatchdog]
   )
 
-  // (re)load whenever the attempt changes
+  // fresh channel → restart the chain from source 1 (component is reused
+  // when navigating between watch pages, so stale state must be reset)
+  useEffect(() => {
+    autoRetried.current = false
+    setAttemptIdx(0)
+    setStatus("connecting")
+    return () => {
+      if (autoRetryTimer.current) clearTimeout(autoRetryTimer.current)
+    }
+  }, [channel.id])
+
+  // (re)load whenever the attempt changes — deliberately NOT on `status`:
+  // status flips (playing/buffering) must never restart the stream.
   useEffect(() => {
     if (!currentSrc || status === "error") return
     void startAttempt(attempt)
     return () => {
+      clearWatchdog()
       hlsRef.current?.destroy()
       hlsRef.current = null
     }
@@ -168,10 +212,12 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
     const video = videoRef.current
     if (!video) return
     const onPlaying = () => {
+      clearWatchdog()
       setStatus("playing")
       setNeedsUnmute(false)
       if (video.duration && Number.isFinite(video.duration)) setIsLive(false)
     }
+    const onLoadedData = () => clearWatchdog()
     const onWaiting = () => setStatus("buffering")
     const onPause = () => setStatus((s) => (s === "error" ? s : "paused"))
     const onPlay = () => setStatus((s) => (s === "error" ? s : "playing"))
@@ -183,6 +229,7 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
       if (video.src) nextAttempt()
     }
     video.addEventListener("playing", onPlaying)
+    video.addEventListener("loadeddata", onLoadedData)
     video.addEventListener("waiting", onWaiting)
     video.addEventListener("pause", onPause)
     video.addEventListener("play", onPlay)
@@ -190,13 +237,14 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
     video.addEventListener("error", onErr)
     return () => {
       video.removeEventListener("playing", onPlaying)
+      video.removeEventListener("loadeddata", onLoadedData)
       video.removeEventListener("waiting", onWaiting)
       video.removeEventListener("pause", onPause)
       video.removeEventListener("play", onPlay)
       video.removeEventListener("volumechange", onVol)
       video.removeEventListener("error", onErr)
     }
-  }, [nextAttempt])
+  }, [nextAttempt, clearWatchdog])
 
   // auto-hide controls
   const pokeControls = useCallback(() => {
@@ -295,6 +343,7 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
   const levelLabel = (l: Level) => (l.height ? `${l.height}p` : `${Math.round((l.bitrate ?? 0) / 1000)} kbps`)
 
   const retry = () => {
+    autoRetried.current = false // manual retry always runs the full chain
     setStatus("connecting")
     setAttemptIdx(0)
   }

@@ -200,3 +200,28 @@ Work Log:
 Stage Summary:
 - PREVIEW DEPLOYED AND VERIFIED: branch feat/seo-friendly-routes @ 0f4d47a live on preview, 57/57 local tests + 58/58 preview route checks + HTML evidence.
 - AWAITING OWNER EXPLICIT APPROVAL before any production deployment. Production currently serves pre-fix single-SPA state (cb4ca57-equivalent).
+
+---
+Task ID: 19
+Agent: main (Super Z)
+Task: "Signal lost" user report — playback-chain forensic audit + player resilience hardening (deploy)
+
+Work Log:
+- User reported Signal lost on everything (screenshot: mobile menu open, viewport <900px). Forensics against production:
+  - Server-side attempt-chain faithful to buildAttempts (direct+relay, cap 8): 102/107 channels playable; attempt-index of first success {0:81, 1:3, 2:16, 3:1, 4:1}
+  - Full relay chain manifest→child→segment through prod: real TS bytes (magic 0x47) for most; minority 403/502/503 (origin blocks datacenter IPs / dead origins — inherent IPTV churn)
+  - Real browser on prod: plays (readyState 4, paused=false, no error)
+  - Catalog merge audit: 0 old IDs lost (purely additive), meta.json keys intact, stream allowlist derives from channels.json at runtime
+- Conclusion: infra healthy; user-side failure modes = unplayable formats (.mpd ×210, extension-less ×484) burning attempts + cap, 15s×N timeouts, iOS native-HLS silent stalls (no error event), no auto-retry, dead-end error state.
+- Player hardening (src/lib/visuals.ts + src/components/tv/video-player.tsx):
+  - buildAttempts: drop .mpd entirely, deprioritize extension-less after extension'd sources, cap 8→12
+  - hls.js: manifestLoadingTimeOut 15s→7s, retries 1→0; level 2→1; frag 4→2 (fast-fail to next source)
+  - 12s watchdog to first playing/loadeddata → advance attempt (covers iOS silent stalls / hung origins)
+  - Auto second pass on chain exhaustion (2.5s delay) before showing Signal lost; manual retry always runs full chain
+  - Channel-change state reset (stale attemptIdx when reusing component across watch pages)
+- Verified: 57/57 tests, eslint clean, clean build, local 58/58 route checks, local browser playback readyState 4 (SRC 1/8)
+- Diagnostic scripts committed: scripts/test_playback_chain.py, test_playback_deep.py, test_segment_chain.py
+
+Stage Summary:
+- Root cause class: client-side attempt-chain brittleness, not data/proxy regression (infra proven healthy end-to-end)
+- Deploy: production deploy of hardened player; verify on prod after READY.

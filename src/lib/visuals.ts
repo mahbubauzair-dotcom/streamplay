@@ -49,17 +49,32 @@ export interface PlayAttempt {
   proxied: boolean
 }
 
+/**
+ * Formats the browser can actually play in our hls.js/native pipeline.
+ * DASH (.mpd) is NEVER playable here, and extension-less URLs can only be
+ * played by native-HLS browsers (Safari) — hls.js skips them instantly.
+ */
+const PLAYABLE_RE = /\.(m3u8?|mp4|webm|ogg)(\?|$)/i
+
 export function buildAttempts(sources: { u: string; p: 0 | 1 }[]): PlayAttempt[] {
+  // .mpd (DASH) sources used to burn 2 attempts each (direct + relay) and
+  // push playable .m3u8 sources past the attempt cap — the player then showed
+  // "Signal lost" even though a working source existed further down the list.
+  // Drop them outright; deprioritise extension-less after extension'd sources.
+  const primary = sources.filter((s) => PLAYABLE_RE.test(s.u))
+  const nativeOnly = sources.filter(
+    (s) => !PLAYABLE_RE.test(s.u) && !s.u.toLowerCase().includes(".mpd")
+  )
   const attempts: PlayAttempt[] = []
   let n = 1
-  for (const s of sources) {
+  for (const s of [...primary, ...nativeOnly]) {
     if (!s.p) {
       attempts.push({ url: s.u, label: `Source ${n} · direct`, proxied: false })
     }
     attempts.push({ url: s.u, label: `Source ${n} · relay`, proxied: true })
     n++
   }
-  return attempts.slice(0, 8)
+  return attempts.slice(0, 12)
 }
 
 export function proxiedUrl(channelId: string, url: string): string {
