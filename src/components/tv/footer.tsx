@@ -122,8 +122,8 @@ export function Footer() {
           {/* legal — published pages with owner-verified entity details */}
           <nav aria-label="Legal" className="flex flex-col items-start gap-1.5">
             <h2 className="mb-1 text-xs font-bold text-[#f5f6f8]">Legal</h2>
-            <FooterLink onClick={() => openInfo("legal:terms")}>Terms of Service</FooterLink>
-            <FooterLink onClick={() => openInfo("legal:privacy")}>Privacy Policy</FooterLink>
+            <FooterLink href="/terms-of-service/">Terms of Service</FooterLink>
+            <FooterLink href="/privacy-policy/">Privacy Policy</FooterLink>
             <FooterLink onClick={() => openInfo("legal:cookies")}>Cookie Policy</FooterLink>
             <FooterLink onClick={() => openInfo("legal:content-policy")}>Content Policy</FooterLink>
             <FooterLink onClick={() => openInfo("legal:dmca")}>Copyright / DMCA</FooterLink>
