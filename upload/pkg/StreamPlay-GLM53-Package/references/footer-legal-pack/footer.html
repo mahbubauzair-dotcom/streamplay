@@ -1,0 +1,40 @@
+<!-- StreamPlay responsive footer. Replace placeholder links/contact details before publishing. -->
+<footer class="sp-footer">
+  <div class="sp-footer-inner">
+    <div class="sp-footer-grid">
+      <section class="sp-brand-col">
+        <a class="sp-logo" href="/" aria-label="StreamPlay home"><span class="sp-mark">S</span><span>Stream<span class="sp-red">Play</span></span></a>
+        <p>Premium entertainment in one place. Explore Live TV, movies and web series, subject to availability and applicable rights.</p>
+        <div class="sp-social"><a href="#" aria-label="YouTube">YouTube</a><a href="#" aria-label="Instagram">Instagram</a><a href="#" aria-label="Facebook">Facebook</a><a href="#" aria-label="X">X</a></div>
+      </section>
+      <nav class="sp-col"><h2>Explore</h2><a href="/">Home</a><a href="/browse">Browse</a><a href="/live-tv">Live TV</a><a href="/movies">Movies</a><a href="/series">Web Series</a><a href="/my-list">My List</a><a href="/devices">Devices</a></nav>
+      <nav class="sp-col"><h2>Help &amp; Support</h2><a href="/help">Help Center</a><a href="/account">Account</a><a href="/devices">Devices</a><a href="/plans">Plans &amp; Pricing</a><a href="/supported-countries">Supported Countries</a><a href="mailto:SUPPORT_EMAIL">Contact Us</a></nav>
+      <nav class="sp-col"><h2>Company</h2><a href="/about">About StreamPlay</a><a href="/careers">Careers</a><a href="/press">Press</a><a href="/partners">Partners</a><a href="/blog">Blog</a><a href="/brand-assets">Brand Assets</a></nav>
+      <nav class="sp-col"><h2>Legal</h2><a href="/legal/terms.html">Terms of Service</a><a href="/legal/privacy.html">Privacy Policy</a><a href="/legal/cookies.html">Cookie Policy</a><a href="/legal/content-policy.html">Content Policy</a><a href="/legal/dmca.html">Copyright / DMCA</a><a href="/legal/compliance.html">Compliance</a><a href="/legal/refunds.html">Refund Policy</a></nav>
+      <section class="sp-app-col"><h2>Download Our App</h2><p>Watch anywhere, anytime.</p><button id="spInstallApp" class="sp-install" type="button" hidden>⬇ Install StreamPlay</button><p id="spInstallHint" class="sp-hint">Install StreamPlay for an app-like experience.</p></section>
+    </div>
+    <div class="sp-bottom"><span>© <span id="spYear">2026</span> StreamPlay. All rights reserved.</span><span>Entertainment, made simple.</span></div>
+  </div>
+</footer>
+<style>
+.sp-footer{position:relative;overflow:hidden;background:#070b12;color:#d4d8e1;border-top:1px solid #ffffff18;font:14px/1.5 Inter,system-ui,sans-serif}
+.sp-footer:before{content:"";position:absolute;right:-10%;bottom:-90%;width:70%;height:180%;pointer-events:none;background:radial-gradient(ellipse,#e5091430,transparent 68%);transform:rotate(-12deg)}
+.sp-footer-inner{position:relative;max-width:1440px;margin:auto;padding:34px clamp(18px,4vw,56px) 16px}
+.sp-footer-grid{display:grid;grid-template-columns:1.4fr repeat(4,minmax(100px,.8fr)) 1.1fr;gap:26px}
+.sp-logo{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-size:20px;font-weight:850}.sp-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,#ff315f,#c60034);font-size:22px;font-weight:900}.sp-red{color:#ff315f}
+.sp-brand-col p,.sp-app-col p{max-width:260px;color:#929bab;font-size:12px;margin:12px 0}.sp-social{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.sp-social a,.sp-col a{color:#9ca5b4;text-decoration:none;font-size:11px}.sp-social a:hover,.sp-col a:hover{color:#ff315f}
+.sp-col{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.sp-footer h2{font-size:12px;font-weight:750;color:#f5f6f8;margin:0 0 5px}.sp-install{border:1px solid #ffffff30;border-radius:8px;background:linear-gradient(135deg,#e5093a,#b9072e);color:#fff;padding:10px 13px;font-size:12px;font-weight:750;cursor:pointer}.sp-install:focus-visible,.sp-footer a:focus-visible{outline:2px solid #ff5478;outline-offset:3px}.sp-hint{font-size:11px!important}
+.sp-bottom{display:flex;justify-content:space-between;gap:14px;border-top:1px solid #ffffff18;margin-top:24px;padding-top:12px;color:#798394;font-size:10px}
+@media(max-width:1100px){.sp-footer-grid{grid-template-columns:1.3fr repeat(3,minmax(100px,1fr))}.sp-app-col{grid-column:2/-1}}
+@media(max-width:700px){.sp-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}.sp-brand-col{grid-column:1/-1}.sp-app-col{grid-column:auto}.sp-bottom{flex-direction:column;gap:5px}}
+</style>
+<script>
+(function(){
+ const year=document.getElementById('spYear'); if(year) year.textContent=new Date().getFullYear();
+ const btn=document.getElementById('spInstallApp'), hint=document.getElementById('spInstallHint'); if(!btn)return;
+ let installPrompt=null;
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;btn.hidden=false;if(hint)hint.textContent='Install StreamPlay on this device.';});
+ btn.addEventListener('click',async()=>{if(!installPrompt){if(hint)hint.textContent='If the prompt is unavailable, open your browser menu and choose Install app or Add to Home Screen.';return;}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;btn.hidden=true;});
+ window.addEventListener('appinstalled',()=>{btn.hidden=true;if(hint)hint.textContent='StreamPlay is installed on this device.';});
+})();
+</script>
