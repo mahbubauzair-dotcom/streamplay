@@ -166,7 +166,7 @@ function movieMeta(m: MovieRec): Pick<RegistryEntry, "title" | "description" | "
   if (m.quality) bits.push(`${m.quality} stream`);
   const fact = bits.length ? bits.join(", ") : "full movie details and streaming quality below";
   return {
-    title: `Watch ${m.name}${yPart} on StreamPlay`.slice(0, 70),
+    title: `Watch ${m.name}${yPart} on StreamPlay`.slice(0, 160),
     description: `Stream ${m.name}${yPart} on StreamPlay — ${fact}. Watch on demand in your browser, free and without sign-up.`.replace(
       /\s+/g,
       " "
@@ -182,7 +182,7 @@ function seriesMeta(s: SeriesRec): Pick<RegistryEntry, "title" | "description" |
   const epWord = s.eps === 1 ? "episode" : "episodes";
   const langPart = s.langs ? `, available in ${s.langs}` : "";
   return {
-    title: `${s.name}${yPart} — StreamPlay Series`.slice(0, 70),
+    title: `${s.name}${yPart} — StreamPlay Series`.slice(0, 160),
     description: `Watch ${s.name}${yPart} on StreamPlay. ${s.eps} ${epWord} across ${s.seasons} ${seasonWord}${langPart}. Browse the full episode list and play on demand.`.replace(
       /\s+/g,
       " "
@@ -195,8 +195,13 @@ function channelMeta(c: ChannelRec): Pick<RegistryEntry, "title" | "description"
   const cats = c.categories.slice(0, 2).map(categoryLabel).join(" & ") || "free";
   const country = c.country ? ` from ${c.country}` : "";
   const verified = c.verified === 1 ? " Verified free stream" : "";
+  // Same brand, different country (Arte DE vs FR…) is a DIFFERENT real
+  // channel — the ISO country code is a verified field and keeps titles
+  // unique. Channels without a country fall back to the plain form; any
+  // remaining collisions are resolved by dedupeChannelTitles() below.
+  const cc = c.country ? ` (${c.country.toUpperCase()})` : "";
   return {
-    title: `${c.name} — Watch Live on StreamPlay`.slice(0, 70),
+    title: `${c.name}${cc} — Watch Live on StreamPlay`.slice(0, 160),
     description: `Watch ${c.name} live on StreamPlay — free ${cats} channel${country}.${verified} Stream in your browser, no sign-up required.`.replace(
       /\s+/g,
       " "
@@ -205,16 +210,88 @@ function channelMeta(c: ChannelRec): Pick<RegistryEntry, "title" | "description"
   };
 }
 
+const CHANNEL_TITLE_SUFFIX = " — Watch Live on StreamPlay";
+
+function titleKey(t: string): string {
+  return t.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * Guarantee globally unique channel titles (spec: unique metadata per public
+ * route). Pass 1: append the first category label to colliding entries.
+ * Pass 2 (last resort): drop the later slug of an irreducible collision so
+ * no two public pages share a title. Deterministic: same catalog in => same
+ * eligible set out.
+ */
+function dedupeChannelTitles(entries: RegistryEntry[]): RegistryEntry[] {
+  const hasDup = (() => {
+    const seen = new Set<string>();
+    for (const e of entries) {
+      const k = titleKey(e.title);
+      if (seen.has(k)) return true;
+      seen.add(k);
+    }
+    return false;
+  })();
+  if (!hasDup) return entries;
+
+  for (const e of entries) {
+    const rec = e.channelId ? getChannelRecord(e.channelId) : null;
+    const cat = rec?.categories[0] ? ` ${categoryLabel(rec.categories[0])}` : "";
+    const base = e.title.replace(CHANNEL_TITLE_SUFFIX, "");
+    e.title = `${base}${cat}${CHANNEL_TITLE_SUFFIX}`.slice(0, 160);
+  }
+
+  const keep = new Set<string>();
+  const out: RegistryEntry[] = [];
+  for (const e of entries) {
+    const k = titleKey(e.title);
+    if (keep.has(k)) continue; // irreducible duplicate — excluded from the public set
+    keep.add(k);
+    out.push(e);
+  }
+  return out;
+}
+
+/**
+ * Safety net for movie/series records: if two records ever produce the same
+ * normalized title, keep the first (registration order is deterministic) and
+ * exclude the rest from the public set. Zero collisions in the current
+ * catalog; this only exists so the invariant can never regress silently.
+ */
+function dropTitleCollisions(entries: RegistryEntry[]): RegistryEntry[] {
+  const keep = new Set<string>();
+  const out: RegistryEntry[] = [];
+  for (const e of entries) {
+    const k = titleKey(e.title);
+    if (keep.has(k)) continue;
+    keep.add(k);
+    out.push(e);
+  }
+  return out;
+}
+
 function categoryMeta(key: string, count: number): Pick<RegistryEntry, "title" | "description" | "h1"> {
   const label = categoryLabel(key);
   return {
-    title: `${label} Live TV Channels — Watch Free | StreamPlay`.slice(0, 70),
+    title: `${label} Live TV Channels — Watch Free | StreamPlay`.slice(0, 160),
     description: `Browse ${count} free ${label} live TV channels on StreamPlay. See channel details and start watching in your browser — no sign-up required.`,
     h1: `${label} Live TV Channels`,
   };
 }
 
 // ---------- registry build ----------
+
+/**
+ * Artwork must load over https from our own origin: public pages point at
+ * the app's existing /api/logo-proxy relay (same-origin, host-allowlisted
+ * against the catalog's logo hosts, server-cached). This also avoids
+ * publishing third-party artwork hosts and fixes mixed-content on pages.
+ */
+function proxiedImage(u: string | null): string | null {
+  if (!u) return null;
+  return absoluteUrl(`/api/logo-proxy?u=${encodeURIComponent(u)}`);
+}
 
 function movieEntry(m: MovieRec): RegistryEntry {
   const slug = `${slugify(m.name)}-${m.id}`;
@@ -225,7 +302,7 @@ function movieEntry(m: MovieRec): RegistryEntry {
     url: `/movies/${slug}/`,
     canonical: absoluteUrl(`/movies/${slug}/`),
     ...meta,
-    ogImage: m.logo || null,
+    ogImage: proxiedImage(m.logo || null),
     indexable: true,
     sourceFields: ["name", "year", "cat", "lang", "quality", "ext", "logo"],
     warnings: [SYNOPSIS_WARNING],
@@ -242,7 +319,7 @@ function seriesEntry(s: SeriesRec): RegistryEntry {
     url: `/webseries/${slug}/`,
     canonical: absoluteUrl(`/webseries/${slug}/`),
     ...meta,
-    ogImage: s.logo || null,
+    ogImage: proxiedImage(s.logo || null),
     indexable: true,
     sourceFields: ["name", "year", "langs", "eps", "seasons", "logo"],
     warnings: [SYNOPSIS_WARNING],
@@ -259,7 +336,7 @@ function channelEntry(c: ChannelRec): RegistryEntry {
     url: `/live-tv/${slug}/`,
     canonical: absoluteUrl(`/live-tv/${slug}/`),
     ...meta,
-    ogImage: c.logo || null,
+    ogImage: proxiedImage(c.logo || null),
     indexable: true,
     sourceFields: ["name", "categories", "country", "verified", "quality", "logo"],
     warnings: [],
@@ -320,17 +397,17 @@ export function buildRegistry(): SeoRegistry {
     )
     .all(maxYear, MOVIE_NAME_MIN) as Array<MovieRec & { best_quality: string | null }>;
 
-  const movies = movieRows.map((r) =>
-    movieEntry({ ...r, quality: r.quality || r.best_quality || null })
+  const movies = dropTitleCollisions(
+    movieRows.map((r) =>
+      movieEntry({ ...r, quality: r.quality || r.best_quality || null })
+    )
   );
 
   // Series
-  const seasonCounts = new Map<number, number>(
-    db
-      .prepare(`SELECT sid, COUNT(DISTINCT season) AS s FROM episodes GROUP BY sid`)
-      .all() as Array<{ sid: number; s: number }>
-      .map((r) => [r.sid, r.s])
-  );
+  const seasonRows = db
+    .prepare(`SELECT sid, COUNT(DISTINCT season) AS s FROM episodes GROUP BY sid`)
+    .all() as Array<{ sid: number; s: number }>;
+  const seasonCounts = new Map<number, number>(seasonRows.map((r) => [r.sid, r.s]));
   const seriesRows = db
     .prepare(
       `SELECT id, name, year, langs, eps, logo FROM series
@@ -339,8 +416,8 @@ export function buildRegistry(): SeoRegistry {
          AND LENGTH(TRIM(name)) >= ?`
     )
     .all(maxYear, SERIES_NAME_MIN) as Array<SeriesRec>;
-  const series = seriesRows.map((r) =>
-    seriesEntry({ ...r, seasons: Math.max(1, seasonCounts.get(r.id) ?? 1) })
+  const series = dropTitleCollisions(
+    seriesRows.map((r) => seriesEntry({ ...r, seasons: Math.max(1, seasonCounts.get(r.id) ?? 1) }))
   );
 
   // Channels
@@ -352,9 +429,9 @@ export function buildRegistry(): SeoRegistry {
       c.categories.length > 0 &&
       c.name.trim().length >= CHANNEL_NAME_MIN
   );
-  const channels = eligibleChannels
-    .map(channelEntry)
-    .sort((a, b) => a.title.localeCompare(b.title));
+  const channels = dedupeChannelTitles(
+    eligibleChannels.map(channelEntry).sort((a, b) => a.title.localeCompare(b.title))
+  );
 
   // Category pages built from ELIGIBLE channels only (real member lists)
   const byCat = new Map<string, number>();

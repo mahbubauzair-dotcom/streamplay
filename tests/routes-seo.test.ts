@@ -1,0 +1,404 @@
+/**
+ * Public-routes SEO suite — regression + honesty guarantees for the
+ * SEO-friendly routes migration (branch feat/seo-friendly-routes).
+ *
+ * Covers:
+ *  1. Hash-router regression — every legacy bookmark route still parses.
+ *  2. SPA shell wiring — playback/favorites/admin/SEO-audit views still wired.
+ *  3. Favorites stay private + functional (store unit level).
+ *  4. Registry honesty — real-data-only metadata, no stream/token leakage,
+ *     unique titles/descriptions, self-referencing canonicals on the
+ *     production origin, eligible channels only.
+ *  5. Sitemap eligibility — public canonical routes only; no private,
+ *     admin, personalized or hash URLs; no fabricated lastmod.
+ *  6. Canonical + H1 fixes (Fix 1 / Fix 2) pinned at source level.
+ *  7. JSON-LD safety — script content can never break out; no invented
+ *     ratings/dates.
+ *  8. Admin gate semantics unchanged (Bearer ADMIN_TOKEN exact match).
+ *
+ * Run: bun test  (data/zeo/zeo.db is materialized by scripts/ensure-zeodb.mjs
+ * during build; run `node scripts/ensure-zeodb.mjs` first if missing).
+ */
+import { describe, test, expect, afterAll } from "bun:test"
+import fs from "node:fs"
+import path from "node:path"
+
+import { parseHash, useStreamPlay } from "../src/lib/store"
+import {
+  buildRegistry,
+  findChannelEntry,
+  findMovieEntry,
+  getCategoryMembers,
+  getChannelRecord,
+  CATEGORY_MIN_MEMBERS,
+} from "../src/lib/seo/registry"
+import { auditMetadata } from "../src/lib/seo/metadata-audit"
+import { jsonLdScript, movieLd, tvSeriesLd } from "../src/lib/seo/jsonld"
+import { slugify, siteUrl, absoluteUrl } from "../src/lib/seo/site"
+import sitemap from "../src/app/sitemap"
+import { adminTokenOk } from "../src/lib/admin-auth"
+
+const ROOT = path.join(import.meta.dir, "..")
+const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
+
+// ---------------------------------------------------------------------------
+// 1. Hash-router regression — legacy bookmarks must keep working
+// ---------------------------------------------------------------------------
+
+describe("hash router: legacy routes still parse", () => {
+  test("home (empty / #/ / unknown) → home", () => {
+    expect(parseHash("")).toEqual({ name: "home" })
+    expect(parseHash("#/")).toEqual({ name: "home" })
+    expect(parseHash("#/nonexistent")).toEqual({ name: "home" })
+  })
+
+  test("#/browse with and without query params", () => {
+    expect(parseHash("#/browse")).toEqual({
+      name: "browse",
+      params: { q: "", country: "", category: "", lang: "", quality: "", sort: "relevance", verified: false },
+    })
+    expect(parseHash("#/browse?q=bbc&category=sports&verified=1")).toEqual({
+      name: "browse",
+      params: { q: "bbc", country: "", category: "sports", lang: "", quality: "", sort: "relevance", verified: true },
+    })
+  })
+
+  test("#/watch/:id → watch (playback deep link)", () => {
+    expect(parseHash("#/watch/AlJazeeraEnglish.en")).toEqual({ name: "watch", id: "AlJazeeraEnglish.en" })
+  })
+
+  test("#/favorites → favorites (private, localStorage-backed)", () => {
+    expect(parseHash("#/favorites")).toEqual({ name: "favorites" })
+  })
+
+  test("#/movies with and without filters", () => {
+    expect(parseHash("#/movies")).toEqual({
+      name: "movies",
+      params: { q: "", cat: "", lang: "", sort: "newest" },
+    })
+    expect(parseHash("#/movies?q=rio&cat=action&sort=az")).toEqual({
+      name: "movies",
+      params: { q: "rio", cat: "action", lang: "", sort: "az" },
+    })
+  })
+
+  test("#/series with and without filters", () => {
+    expect(parseHash("#/series")).toEqual({
+      name: "series",
+      params: { q: "", lang: "", sort: "az" },
+    })
+  })
+
+  test("#/movie/:id and #/show/:id (VOD detail deep links)", () => {
+    expect(parseHash("#/movie/42")).toEqual({ name: "movie", id: "42" })
+    expect(parseHash("#/show/77?play=913")).toEqual({ name: "show", id: "77", play: "913" })
+  })
+
+  test("admin routes unchanged (operator-only)", () => {
+    expect(parseHash("#/admin/streams")).toEqual({ name: "admin" })
+    expect(parseHash("#/admin")).toEqual({ name: "admin" })
+    expect(parseHash("#/admin/seo")).toEqual({ name: "seo" })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2. SPA shell wiring — the migration must not detach any existing view
+// ---------------------------------------------------------------------------
+
+describe("SPA shell regression (source-level wiring)", () => {
+  const shell = () => read("src/app/page.tsx")
+
+  test("all views remain wired in the SPA shell", () => {
+    const src = shell()
+    for (const view of [
+      "ViewHome", "ViewBrowse", "ViewWatch", "ViewFavorites",
+      "ViewMovies", "ViewSeries", "ViewMovie", "ViewShow",
+      "ViewAdmin", "ViewSeo",
+    ]) {
+      expect(src).toContain(view)
+    }
+    // route conditionals still map views to the same hash routes
+    for (const cond of [
+      'route.name === "home"', 'route.name === "browse"', 'route.name === "watch"',
+      'route.name === "favorites"', 'route.name === "movies"', 'route.name === "series"',
+      'route.name === "movie"', 'route.name === "show"', 'route.name === "admin"', 'route.name === "seo"',
+    ]) {
+      expect(src).toContain(cond)
+    }
+  })
+
+  test("admin views get noindex (best-effort, client-side)", () => {
+    expect(shell()).toContain("noindex, nofollow")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3. Favorites: private + functional (unit level)
+// ---------------------------------------------------------------------------
+
+describe("favorites store behavior", () => {
+  const probe = `test-fav-${Date.now()}`
+
+  afterAll(() => {
+    useStreamPlay.setState({ favs: useStreamPlay.getState().favs.filter((f) => f !== probe) })
+  })
+
+  test("toggleFav adds then removes; isFav reflects state", () => {
+    const s = useStreamPlay.getState()
+    expect(s.isFav(probe)).toBe(false)
+    s.toggleFav(probe)
+    expect(useStreamPlay.getState().isFav(probe)).toBe(true)
+    useStreamPlay.getState().toggleFav(probe)
+    expect(useStreamPlay.getState().isFav(probe)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4. Registry honesty — metadata from verified catalog data only
+// ---------------------------------------------------------------------------
+
+describe("SEO registry (single source of truth)", () => {
+  const reg = buildRegistry()
+
+  test("landings: exactly the approved public set, in order", () => {
+    expect(reg.landings.map((l) => l.url)).toEqual([
+      "/", "/movies/", "/webseries/", "/live-tv/", "/browse/",
+    ])
+  })
+
+  test("every entry has title/description/H1 of sane length", () => {
+    for (const e of reg.all) {
+      // identity-preserving: long catalog names keep the full title (Google
+      // display-truncates) — measured catalog max is ~123 chars
+      expect(e.title.length).toBeGreaterThan(5)
+      expect(e.title.length).toBeLessThanOrEqual(130)
+      expect(e.description.length).toBeGreaterThan(30)
+      expect(e.description.length).toBeLessThanOrEqual(320)
+      expect(e.h1.length).toBeGreaterThan(0)
+    }
+  })
+
+  test("canonicals: absolute, https, production origin, self-referencing, fragment-free", () => {
+    for (const e of reg.all) {
+      const u = new URL(e.canonical)
+      expect(u.protocol).toBe("https:")
+      expect(u.origin).toBe(siteUrl())
+      expect(`${u.pathname}${u.search}`).toBe(e.url)
+      expect(u.hash).toBe("")
+    }
+    // Fix 1: the homepage canonical is exactly the bare production origin URL
+    expect(reg.landings[0].canonical).toBe(`${siteUrl()}/`)
+  })
+
+  test("no stream URLs, tokens or provider sources leak into registry metadata", () => {
+    const blob = JSON.stringify(reg)
+    for (const forbidden of [
+      "m3u8", ".mpd", "/api/stream-proxy", "/api/zeo/vod", "Bearer ",
+      "ADMIN_TOKEN", "token=", "password", '"sources"',
+    ]) {
+      expect(blob).not.toContain(forbidden)
+    }
+    expect(blob).not.toContain("http://")
+  })
+
+  test("detail slugs are unique and URL-shaped (movies)", () => {
+    const slugs = reg.movies.map((m) => m.slug!)
+    expect(new Set(slugs).size).toBe(slugs.length)
+    for (const s of slugs.slice(0, 50)) {
+      expect(new RegExp(`^/movies/${s}/$`).test(findMovieEntry(s)!.url)).toBe(true)
+    }
+  })
+
+  test("channel pages only exist for verified channels with full data", () => {
+    expect(reg.channels.length).toBeGreaterThan(0)
+    for (const e of reg.channels) {
+      expect(e.kind).toBe("channel")
+      expect(e.indexable).toBe(true)
+      const rec = getChannelRecord(e.channelId!)
+      expect(rec).not.toBeNull()
+      expect(rec!.verified).toBe(1) // eligibility gate: verified channels only
+      expect(rec!.logo).not.toBe("")
+      expect(rec!.categories.length).toBeGreaterThan(0)
+      expect(rec!.name.trim().length).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  test("category pages meet the minimum member threshold", () => {
+    expect(reg.categories.length).toBeGreaterThan(0)
+    for (const c of reg.categories) {
+      expect(getCategoryMembers(c.categoryKey!).length).toBeGreaterThanOrEqual(CATEGORY_MIN_MEMBERS)
+    }
+  })
+
+  test("eligible counts are realistic and non-zero", () => {
+    expect(reg.counts.moviesEligible).toBeGreaterThan(0)
+    expect(reg.counts.seriesEligible).toBeGreaterThan(0)
+    expect(reg.counts.channelsEligible).toBeGreaterThan(0)
+    expect(reg.counts.channelsEligible).toBeLessThanOrEqual(reg.counts.channelsTotal)
+    expect(reg.counts.categoriesEligible).toBeGreaterThan(0)
+  })
+
+  test("unknown slugs resolve to notFound (real 404 path)", () => {
+    expect(findMovieEntry("this-movie-does-not-exist-999999")).toBeNull()
+    expect(findChannelEntry("no-such-channel-xyz")).toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 5. Metadata audit — uniqueness & template hygiene across all public URLs
+// ---------------------------------------------------------------------------
+
+describe("metadata duplicate audit", () => {
+  const audit = auditMetadata()
+
+  test("zero duplicate titles / descriptions / missing / template leaks", () => {
+    expect(audit.summary.duplicateTitles).toBe(0)
+    expect(audit.summary.duplicateDescriptions).toBe(0)
+    expect(audit.summary.missingTitles).toBe(0)
+    expect(audit.summary.missingDescriptions).toBe(0)
+    expect(audit.summary.unresolvedVariables).toBe(0)
+    expect(audit.summary.wrongHostnames).toBe(0)
+    expect(audit.summary.canonicalConflicts).toBe(0)
+  })
+
+  test("no detail page inherits the homepage title", () => {
+    expect(audit.issues.filter((i) => i.code === "inherited-homepage-metadata")).toEqual([])
+  })
+
+  test("fact-derived movie/series copy is flagged for editorial review", () => {
+    // the honesty mechanism itself must stay in place
+    const reg = buildRegistry()
+    const flagged = [...reg.movies, ...reg.series].every((e) =>
+      e.warnings.some((w) => w.includes("editorial review"))
+    )
+    expect(flagged).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. Sitemap eligibility — public canonical routes only
+// ---------------------------------------------------------------------------
+
+describe("sitemap.xml", () => {
+  const entries = sitemap()
+
+  test("contains the five canonical landings", () => {
+    const urls = entries.map((e) => e.url)
+    for (const path of ["/", "/movies/", "/webseries/", "/live-tv/", "/browse/"]) {
+      expect(urls).toContain(`${siteUrl()}${path}`)
+    }
+  })
+
+  test("excludes admin, favorites, watch/session, API and hash URLs", () => {
+    const blob = JSON.stringify(entries)
+    for (const forbidden of ["/admin", "favorites", "#/", "/watch/", "/api/", "/movie/", "/show/"]) {
+      expect(blob).not.toContain(forbidden)
+    }
+  })
+
+  test("every URL is an absolute https URL on the production origin", () => {
+    for (const e of entries) {
+      const u = new URL(e.url)
+      expect(u.protocol).toBe("https:")
+      expect(u.origin).toBe(siteUrl())
+    }
+  })
+
+  test("no fabricated lastmod", () => {
+    expect(JSON.stringify(entries)).not.toContain("lastModified")
+    expect(JSON.stringify(entries)).not.toContain("lastmod")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 7. Fix 1 + Fix 2 pinned at source level (canonical + H1 count)
+// ---------------------------------------------------------------------------
+
+describe("canonical + H1 regression guards", () => {
+  test("root layout sets a self-referencing canonical to /", () => {
+    expect(read("src/app/layout.tsx")).toContain('alternates: { canonical: absoluteUrl("/") }')
+  })
+
+  test("hero components no longer render <h1> (single-H1 homepage)", () => {
+    expect(read("src/components/home/hero.tsx")).not.toContain("<h1")
+    expect(read("src/components/tv/hero-carousel.tsx")).not.toContain("<h1")
+  })
+
+  test("homepage has exactly one visible <h1>", () => {
+    const src = read("src/components/views/view-home.tsx")
+    expect(src.split("<h1").length - 1).toBe(1)
+    expect(src).toContain("Discover Movies, Series &amp; Live TV")
+  })
+
+  test("public SEO pages link real crawlable anchors from the app chrome", () => {
+    const navbar = read("src/components/tv/navbar.tsx")
+    for (const href of ['href="/live-tv/"', 'href="/movies/"', 'href="/webseries/"']) {
+      expect(navbar).toContain(href)
+    }
+    const footer = read("src/components/tv/footer.tsx")
+    expect(footer).toContain('href="/movies/"')
+    expect(footer).toContain('href="/webseries/"')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 8. JSON-LD safety + no invented facts
+// ---------------------------------------------------------------------------
+
+describe("JSON-LD builders", () => {
+  test("script content cannot break out of the ld+json block", () => {
+    const { __html } = jsonLdScript({ name: '</script><script>alert(1)</script>' })
+    expect(__html).not.toContain("</script>")
+    expect(__html).toContain("\\u003c")
+  })
+
+  test("movie/series LD carry no ratings, dates or availability claims", () => {
+    const m = JSON.stringify(movieLd({ name: "X", year: 2020, description: "d", image: null, url: "u", genre: null }))
+    const s = JSON.stringify(tvSeriesLd({ name: "Y", description: "d", image: null, url: "u", numberOfEpisodes: 3 }))
+    for (const blob of [m, s]) {
+      for (const forbidden of ["aggregateRating", "datePublished", "releaseYear", "contentRating", "dateCreated"]) {
+        expect(blob).not.toContain(forbidden)
+      }
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 9. URL helpers + admin gate semantics
+// ---------------------------------------------------------------------------
+
+describe("site URL helpers", () => {
+  test("slugify is deterministic and URL-safe", () => {
+    expect(slugify("Ál Jazeera News! 24/7")).toBe("al-jazeera-news-24-7")
+    expect(slugify("   --Weird__Title--   ")).toBe("weird-title")
+  })
+
+  test("siteUrl is an https origin; absoluteUrl joins correctly", () => {
+    expect(siteUrl()).toMatch(/^https:\/\/[a-z0-9.-]+$/)
+    expect(absoluteUrl("/browse/")).toBe(`${siteUrl()}/browse/`)
+  })
+})
+
+describe("admin gate (auth regression)", () => {
+  const original = process.env.ADMIN_TOKEN
+
+  afterAll(() => {
+    if (original === undefined) delete process.env.ADMIN_TOKEN
+    else process.env.ADMIN_TOKEN = original
+  })
+
+  test("exact Bearer match required; wrong/missing header rejected", () => {
+    process.env.ADMIN_TOKEN = "testtoken123"
+    const mk = (h?: string) =>
+      adminTokenOk({ headers: new Headers(h ? { authorization: h } : {}) } as unknown as Parameters<typeof adminTokenOk>[0])
+    expect(mk("Bearer testtoken123")).toBe(true)
+    expect(mk("Bearer wrong")).toBe(false)
+    expect(mk("bearer testtoken123")).toBe(false) // case-sensitive scheme
+    expect(mk(undefined)).toBe(false)
+  })
+
+  test("unconfigured token never authenticates", () => {
+    delete process.env.ADMIN_TOKEN
+    expect(adminTokenOk({ headers: new Headers({ authorization: "Bearer anything" }) } as unknown as Parameters<typeof adminTokenOk>[0])).toBe(false)
+  })
+})

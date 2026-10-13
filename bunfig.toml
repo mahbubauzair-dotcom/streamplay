@@ -1,0 +1,6 @@
+# Bun runtime configuration.
+# [test] applies to `bun test` only — dev/prod flows are untouched.
+# bun-preload.ts shims "server-only" (empty module) and "better-sqlite3"
+# (bun:sqlite adapter) for unit tests; see the file header for rationale.
+[test]
+preload = ["./tests/bun-preload.ts"]
