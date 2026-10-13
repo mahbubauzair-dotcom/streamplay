@@ -45,7 +45,7 @@ create table if not exists public.seo_issues (
   scan_id  uuid   not null references public.seo_scans (id) on delete cascade,
   severity text   not null,                    -- high | medium | low
   category text   not null,                    -- crawl | metadata | content | social | structure
-  check    text   not null,
+  "check"  text   not null,                    -- NB: quoted — CHECK is a reserved SQL keyword
   url      text   not null,
   detail   text   not null,
   fix      text   not null
