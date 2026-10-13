@@ -1,0 +1,123 @@
+# Worklog — Multi-Agent Shared Log
+
+---
+Task ID: 1
+Agent: main (Super Z)
+Task: Analyze Free-TV/IPTV and iptv-org/iptv repos
+
+Work Log:
+- Loaded fullstack-dev skill; initialized Next.js 16 environment via init script
+- Fetched both repo READMEs + iptv-org API dataset (channels/streams/logos/countries/categories/languages) + Free-TV playlist.m3u8
+- Ran structural probe via scripts/analyze_data.py
+
+Stage Summary (repo analysis findings):
+- NEITHER repo contains a web app — they are data repos (M3U playlists). No pages/components/CSS to preserve; only CATALOG DATA to preserve.
+- iptv-org/iptv: 31,539 channels metadata; 17,954 streams (16,010 channel-linked, 12,425 https); 10,231 channels have >=1 live stream; logos.json: 30,359 channels with logos (in_use flag picks best); 30 categories; 250 countries (flag emoji included); 375 NSFW channels to exclude.
+- Free-TV/IPTV: curated "quality over quantity" playlist.m3u8 (2,080 entries, philosophy: only free, HD, mainstream, no adult). 1,111 channel IDs overlap iptv-org -> use as "verified" quality badge.
+- Stream quirks: 777 need user-agent, 323 need referrer, labels: Not 24/7 (1,671), Geo-blocked (1,012). 78% of linked streams are https.
+- Decision: build cinematic single-route SPA (skill rule: only `/` visible to user) with hash-based views (home/browse/watch/favorites), API routes for catalog + HLS relay proxy (fixes http streams + UA/referrer + CORS).
+
+---
+Task ID: 2
+Agent: main (Super Z)
+Task: Build ORBIT TV — production-quality IPTV web app
+
+Work Log:
+- Curated dataset via scripts/build_catalog.py: 10,071 channels (3.4MB), 14,305 sources, 1,078 Free-TV-verified, 9,929 logos, 179 countries, 29 categories; NSFW/closed excluded; score-ranked
+- API routes: /api/catalog/meta, /api/catalog/channels (filters + ids batch), /api/catalog/channel/[id], /api/stream-proxy (HLS manifest rewriting + segment piping + per-source UA/Referer), /api/logo-proxy (cached image relay)
+- SPA shell page.tsx: hash router (home/browse/watch/favorites), zustand store (favs/recents/meta), ⌘K palette
+- Components: navbar, footer, hero-carousel (auto-rotate, crossfade, floating glass card), channel-card (LIVE dot, verified badge, quality chip, fav heart), channel-rail (snap scroll + arrows), video-player (hls.js, attempt chain direct→relay→next source, quality menu, PiP, fullscreen, keyboard), search-palette (cmdk, shouldFilter=false for server search)
+- Views: home (hero + 9 rails + stats band), browse (filters/search/chips/load-more/URL-sync), watch (player + info + similar rail), favorites (grid + recents + M3U export)
+- Fixed: formatCount import error, 5x react-hooks/set-state-in-effect errors (derived staleness pattern), cmdk built-in filter killing server results (CommandDialog shouldFilter passthrough), stream proxy misrouting extension-less/shortener manifests (content-type detection + redirect-following), hero backdrop fallback classes
+- QA (agent-browser): home renders + rotates; ABC News Live & France 24 played real video; pause/fav/quality/source controls work; browse filters + empty state + deep-link #/browse?q=bbc&category=sports; palette live results; favorites grid + recents + toast; mobile iPhone 14 + footer stick verified; verify_proxy.py confirmed 5 manifests + 2 full segment chains (TS bytes relayed); lint clean
+
+Stage Summary:
+- Deliverable: ORBIT TV, single-route cinematic IPTV app at src/app/page.tsx (+4 API routes)
+- Dataset: data/channels.json + data/meta.json (regenerate: python3 scripts/build_catalog.py)
+- QA evidence: download/qa/*.png
+
+
+---
+Task ID: 3
+Agent: main (Super Z)
+Task: Rebrand ORBIT TV → StreamPlay using uploaded logo kit (streamplay logo.png)
+
+Work Log:
+- Found previous session had already completed most of the rebrand before context ran out: brand assets extracted to public/brand/ (icon-192, mark-master, favicon.ico, apple-touch-icon, og.jpg), layout/navbar/footer/store renamed, CSS theme tokens aligned to logo palette (#E5093A→#C20442 ribbon gradient on #101722 navy-black base)
+- Audited entire codebase for leftover "orbit" references — only intentional legacy localStorage migration keys remain (orbit:favs → streamplay:favs one-time migration preserves user data)
+- Rebranded README.md (title, description, legal section) and embedded og.jpg as project banner
+- Fixed metadataBase warning in layout.tsx (NEXT_PUBLIC_SITE_URL env with localhost fallback)
+- QA via agent-browser: home hero + rails render, browse grid 10,071 channels with filters/chips, watch view played Al Jazeera live at 1080p (readyState 4, not paused), favorites view persisted 2 channels + recents + M3U export
+- Verified stream-proxy playback chain still works post-rebrand (functionality preserved)
+- Captured QA evidence: download/qa/streamplay-{home,home-rails,browse,watch3,favorites}.png
+- Confirmed lint clean + 0 TS errors in src/ (ReferenceErrors in dev console were stale HMR chunks; source is clean)
+
+Stage Summary:
+- App fully rebranded to StreamPlay: logo mark from user's uploaded kit drives favicon/app icon/navbar/footer; name + tagline "Watch · Explore · Enjoy" applied everywhere
+- All pre-existing functionality preserved and verified end-to-end
+- Deliverable: single-route SPA at src/app/page.tsx + 4 API routes; QA evidence in download/qa/
+
+---
+Task ID: 14
+Agent: main (Super Z)
+Task: Real SEO Audit module for the admin dashboard (owner spec: crawler + GSC + PageSpeed + UI + security + tests)
+
+Work Log:
+- Inspected architecture first: admin auth = ADMIN_TOKEN bearer + sessionStorage gate; Supabase = raw PostgREST server-only anon key (stream-flags pattern); hash router in store.ts; public/robots.txt exists (no Sitemap line), NO sitemap.xml; Hobby 60s function cap
+- Pre-implementation report delivered in chat (APIs, env vars, migration, Google OAuth steps, SSRF policy, honest hash-SPA scope note)
+- Built on feat/seo-audit branch (9a45d72):
+  - src/lib/seo/ssrf.ts — self-origin-only policy, private-IP/localhost/metadata/credentials/port blocks, manual redirect hop re-validation
+  - src/lib/seo/robots.ts — UA-group parser, longest-match allow/disallow, Sitemap directives
+  - src/lib/seo/crawler.ts — bounded (25 pages/8s/concurrency 5/45s budget): title, meta desc, meta robots, canonical(+self check), h1, lang, viewport, OG, favicon, internal-link checks, duplicate titles/descs, sitemap/robots issues, severity+fix per issue
+  - src/lib/seo/pagespeed.ts — official PSI v5, keyless or PAGESPEED_API_KEY (server-side), lab vs field(CrUX) labeled, honest available:false mapping (429 quota/400 reject/timeout)
+  - src/lib/seo/gsc.ts — OAuth refresh flow, searchAnalytics 28d (queries+pages), sitemaps list, homepage URL-inspection; states: not_configured/not_connected/error vs zero-with-caveat (never fabricated)
+  - src/lib/seo/store.ts + supabase/schema-seo.sql — seo_scans/seo_issues/seo_pages/seo_gsc_tokens/seo_gsc_snapshots (RLS, idempotent, owner runs once)
+  - API: /api/admin/seo/{scan,scans,pagespeed,gsc,gsc/callback} all ADMIN_TOKEN-gated, 60s maxDuration literals, scan rate-limit 1/min
+  - UI: view-seo.tsx at #/admin/seo (gate reuses streamplay:admin-token), summary cards + severity chips + expandable issue rows with fixes, scan history + prev-scan deltas, PSI panel (url+strategy), GSC connect/disconnect + data tables, Export CSV client-side, all states (loading/empty/error/not-configured/not-connected/permission-denied), data-source labels + timestamps; admin streams panel got "SEO Audit" button
+  - store.ts route + page.tsx wiring (existing routes untouched)
+- Tests (bun test): 18 pass — crawler parsing, duplicate detection, robots parsing, SSRF blocks (incl. 169.254.169.254, ::1, credentials, ports, cross-origin), permission gate (configured/unconfigured, exact Bearer), PSI failure mapping (network/429/400/success+no-CrUX), GSC zero-vs-unavailable shape
+- E2E verified locally (ADMIN_TOKEN=testtoken123): real scan of localhost = 4 REAL issues (sitemap.xml missing HIGH, no Sitemap directive MEDIUM, missing canonical MEDIUM, 7 H1s LOW), robots found, manifest/logo 200, rate-limit 429 works, persisted:false honest w/o Supabase; PSI real Google call (honest 429 quota on shared IP); UI full flow no crash
+- Bugs found+fixed en route: (1) `export const maxDuration = imported` not allowed by Next segment config -> literal 60; (2) callback route ../shared depth -> ../../; (3) selfOrigin 0.0.0.0 bind leak -> localhost normalize; (4) checkSameOriginUrl blocked dev self-origin -> same-host exempt, others still private-blocked; (5) **window.history shadowed by `history` state** -> renamed scanHistory; (6) **Note/CardTitle icon prop passed component-as-child -> React crash** -> pass elements; (7) 3 stale eslint-disable directives removed
+- Regression verified: home rails+nav, series, watch playback (AccuWeather playing), movies, admin streams + SEO button, mobile nav intact; build clean, lint clean on new files; stale-SW/e2e browser quirks worked around (fresh contexts)
+
+Stage Summary:
+- feat/seo-audit branch (9a45d72 + c92fe22) fully implemented & tested, NOT deployed (awaiting owner approval per workflow)
+- Owner setup on deploy: run supabase/schema-seo.sql once; optional PAGESPEED_API_KEY; optional GOOGLE_OAUTH_CLIENT_ID/SECRET + Search Console API + verified property for GSC panel
+- Honest limitation documented: hash-SPA crawlable surface = homepage + static files; audit flags real gaps (no sitemap.xml) as actionable suggestions, nothing auto-modified
+
+---
+Task ID: 14-b
+Agent: main (Super Z)
+Task: Preview restoration after context continuation + production DEPLOY of SEO Audit module (owner approved, new credentials provided in chat)
+
+Work Log:
+- Session resumed; worklog Task 14 found intact. Diagnosed user's preview DNS error: local server healthy (200), preview gateway returned 403 (stale chat→sandbox mapping after continuation); DNS resolves server-side. Advised retry/restart; moved on when owner supplied deploy credentials.
+- Verified fresh state: bun test 18/18 pass; rebuilt standalone from committed main (old build predated dc71f5a by 5 min); restarted preview via scripts/start_preview.mjs (ADMIN_TOKEN=testtoken123 local only).
+- UI smoke on fresh build: #/admin/seo renders all panels/buttons (Run Audit, Refresh Data, View Issues, Export CSV, PSI mobile/desktop, GSC), nav intact.
+- Real local scan POST /api/admin/seo/scan: crawled origin, title/desc/h1Count=7/canonical missing captured; persisted:false honest w/o Supabase env.
+- Pushed main with new PAT inline (b6eaf8c..dc71f5a), token not stored anywhere.
+- Vercel deploy via v13 API (gitSource repoId 1414223473, target production): dpl_6HLAoMwYG49dqMNEScP6Y7AGE6Qd → QUEUED→BUILDING→READY (~100s). New Vercel token used inline only.
+- Production verification: homepage 200; GET /api/admin/seo/scans unauthenticated = 401 {"configured":true}; real prod scan with owner ADMIN_TOKEN ran on stream.playbeatdigital.store — 1 page, issues: 1 HIGH (sitemap.xml 404), 2 MEDIUM (robots has no Sitemap directive, missing canonical), 1 LOW (7 H1s); robots.txt found (160B, blocksEverything:false).
+- persisted:false on prod root-caused: seo/store.ts uses SUPABASE_URL/SUPABASE_ANON_KEY (same names as health store, which persists fine) → tables simply absent until owner runs schema-seo.sql. Copied supabase/schema-seo.sql → download/streamplay-supabase-schema-seo.sql for owner.
+- Issue JSON shape confirmed: {severity, category, check, url, detail, fix}.
+
+Stage Summary:
+- SEO Audit module LIVE on production (main = dc71f5a = GitHub = Vercel prod). Awaiting owner one-time setup: run schema-seo.sql; optional PAGESPEED_API_KEY; optional GSC OAuth (GOOGLE_OAUTH_CLIENT_ID/SECRET + Search Console API + verified property).
+- Post-setup, prod scans will persist and appear in Scan history; GSC panel activates once OAuth connected.
+
+---
+Task ID: 14-c
+Agent: main (Super Z)
+Task: schema-seo.sql owner-run fix + final production persistence verification
+
+Work Log:
+- Owner hit PostgreSQL 42601 on line 48: `check` is a reserved keyword — my SQL bug (never executed against Postgres locally). Root cause confirmed; no server code change needed (PostgREST maps JSON key `check` → column "check").
+- Fixed supabase/schema-seo.sql (quoted "check"), committed c1cc07f, pushed (SQL-only; no redeploy needed).
+- Pasted full corrected SQL in chat; download/ copy had been wiped by sandbox cleanup, repo copy used as source of truth.
+- Owner ran script: "Success. No rows returned".
+- Sandbox cleanup between turns wiped disk-only files (download/*, worklog.md) — repo files unaffected; worklog reconstructed and now committed for durability.
+- End-to-end production verification: POST /api/admin/seo/scan → scanId 5c2cb983-8841-4337-9c28-d965974c0c2e, persisted:true; GET /api/admin/seo/scans → available:true, 1 scan stored, counts {high:1,medium:2,low:1}, robots_found:true, sitemap_found:false.
+
+Stage Summary:
+- SEO Audit module FULLY OPERATIONAL on production: crawler + persistence + history + auth gate all verified against live Supabase.
+- Remaining optional owner steps: PAGESPEED_API_KEY env; GSC OAuth (GOOGLE_OAUTH_CLIENT_ID/SECRET → Connect Google). Offered follow-up: add sitemap.xml + Sitemap directive to fix the HIGH issue.
