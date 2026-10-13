@@ -103,12 +103,12 @@ export function HeroCarousel({ channels, categoryNames, countryNames }: HeroCaro
             )}
           </div>
 
-          <h1
+          <h2
             key={`title-${active.id}`}
             className="rise-in rise-in-1 text-4xl font-bold tracking-tight drop-shadow-lg md:text-6xl lg:text-7xl"
           >
             {active.name}
-          </h1>
+          </h2>
 
           <div key={`chips-${active.id}`} className="rise-in rise-in-2 mt-4 flex flex-wrap items-center gap-2 text-xs">
             {active.verified === 1 && (

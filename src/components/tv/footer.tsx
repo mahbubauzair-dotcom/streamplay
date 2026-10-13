@@ -91,8 +91,8 @@ export function Footer() {
             <FooterLink onClick={() => navigate("#/")}>Home</FooterLink>
             <FooterLink onClick={() => navigate("#/browse")}>Browse</FooterLink>
             <FooterLink onClick={goLiveTv}>Live TV</FooterLink>
-            <FooterLink onClick={() => navigate("#/movies")}>Movies</FooterLink>
-            <FooterLink onClick={() => navigate("#/series")}>Web Series</FooterLink>
+            <FooterLink onClick={() => navigate("#/movies")} href="/movies/">Movies</FooterLink>
+            <FooterLink onClick={() => navigate("#/series")} href="/webseries/">Web Series</FooterLink>
             <FooterLink onClick={() => navigate("#/favorites")}>My List</FooterLink>
             <FooterLink onClick={() => openInfo("devices")}>Devices</FooterLink>
           </nav>
@@ -178,12 +178,25 @@ export function Footer() {
   )
 }
 
-function FooterLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+function FooterLink({ onClick, href, children }: { onClick?: () => void; href?: string; children: React.ReactNode }) {
+  const cls =
+    "group inline-flex items-center gap-1 text-left text-[11px] leading-[1.6] text-[#9ca5b4] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring"
+  if (href) {
+    return (
+      <a href={href} className={cls}>
+        {children}
+        <ChevronRight
+          aria-hidden
+          className="h-3 w-3 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-60"
+        />
+      </a>
+    )
+  }
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group inline-flex items-center gap-1 text-left text-[11px] leading-[1.6] text-[#9ca5b4] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring"
+      className={cls}
     >
       {children}
       <ChevronRight

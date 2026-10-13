@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { PwaRegister } from "@/components/tv/pwa-register";
+import { absoluteUrl } from "@/lib/seo/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -32,9 +33,10 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "StreamPlay — Watch • Explore • Enjoy",
+  title: "StreamPlay – Discover Movies, Series & Live TV",
   description:
-    "A cinematic streaming experience for 10,000+ free live television channels from around the world, powered by the iptv-org and Free-TV open catalogs.",
+    "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
+  alternates: { canonical: absoluteUrl("/") },
   keywords: ["StreamPlay", "IPTV", "free TV", "live channels", "streaming", "iptv-org", "Free-TV"],
   icons: {
     icon: [
@@ -44,9 +46,11 @@ export const metadata: Metadata = {
     apple: "/brand/apple-touch-icon.png",
   },
   openGraph: {
-    title: "StreamPlay — Watch • Explore • Enjoy",
+    title: "StreamPlay – Discover Movies, Series & Live TV",
     description:
-      "10,000+ free live TV channels from every corner of the planet, in one cinematic interface.",
+      "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
+    url: absoluteUrl("/"),
+    siteName: "StreamPlay",
     images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],
     type: "website",
   },

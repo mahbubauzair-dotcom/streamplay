@@ -175,9 +175,10 @@ export function SpotlightHero() {
                   >
                     {s.tag}
                   </span>
-                  <h1 className="rise-in rise-in-1 my-[18px] text-[clamp(42px,4.9vw,70px)] font-[850] leading-[1.06] tracking-[-2.7px] max-[760px]:my-[14px] max-[760px]:max-w-[450px] max-[760px]:text-[43px] max-[760px]:tracking-[-1.7px] max-[380px]:text-[37px]">
+                  {/* slide title — h2: the page's single h1 lives in the intro below the hero */}
+                  <h2 className="rise-in rise-in-1 my-[18px] text-[clamp(42px,4.9vw,70px)] font-[850] leading-[1.06] tracking-[-2.7px] max-[760px]:my-[14px] max-[760px]:max-w-[450px] max-[760px]:text-[43px] max-[760px]:tracking-[-1.7px] max-[380px]:text-[37px]">
                     {s.title}
-                  </h1>
+                  </h2>
                   {s.subtitle && (
                     <div className="mb-4 text-[18px] font-medium text-white/85 max-[760px]:mb-3 max-[760px]:text-[15px]">
                       {s.subtitle}

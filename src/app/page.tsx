@@ -25,6 +25,28 @@ export default function Home() {
   const setMeta = useStreamPlay((s) => s.setMeta)
   const setSearchOpen = useStreamPlay((s) => s.setSearchOpen)
 
+  // Private screens (operator/SEO admin) rendered inside the SPA shell must
+  // never be indexable. Hash views share the "/" document, so the only honest
+  // mechanism available client-side is a dynamic robots meta tag (best-effort
+  // for JS-rendering crawlers; server auth on the underlying APIs is the real
+  // protection and is unchanged).
+  useEffect(() => {
+    const isAdminView = route.name === "admin" || route.name === "seo"
+    const id = "sp-view-robots"
+    let el = document.getElementById(id) as HTMLMetaElement | null
+    if (isAdminView) {
+      if (!el) {
+        el = document.createElement("meta")
+        el.id = id
+        el.name = "robots"
+        document.head.appendChild(el)
+      }
+      el.content = "noindex, nofollow"
+    } else if (el) {
+      el.remove()
+    }
+  }, [route.name])
+
   // boot: hydrate local state + load catalog metadata
   useEffect(() => {
     hydrateStore()

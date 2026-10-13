@@ -1,0 +1,495 @@
+import "server-only";
+import fs from "node:fs";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { siteUrl, absoluteUrl, slugify, categoryLabel } from "./site";
+
+// re-exported for registry consumers
+export { siteUrl, absoluteUrl, slugify, categoryLabel };
+
+/**
+ * SEO content registry — the SINGLE source of truth for which public URLs
+ * exist, which are indexable, and what their metadata is.
+ *
+ * HONESTY RULES (enforced here, tested in tests/routes-seo.test.ts):
+ * - Only VERIFIED catalog fields are used: name, year, category, language,
+ *   quality, episode counts, country, logo. No synopsis/plot field exists in
+ *   the source catalog, so descriptions are fact-derived and every such
+ *   record carries a warning + "needs editorial review" flag in the manifest.
+ * - Nothing is invented: no ratings, no availability promises, no dates.
+ * - Stream sources / provider URLs never enter metadata or page HTML.
+ * - lastmod is NOT emitted (no trustworthy per-record timestamps exist).
+ *
+ * Eligibility gates (data-driven, reported in the manifest):
+ * - movies:  representative of a distinct (sort,year) group, has poster,
+ *            plausible year, non-empty quality field (curated slice)
+ * - series:  poster + episodes > 0 + plausible year + name >= 3 chars
+ *            (detail page shows the REAL season/episode list)
+ * - channel: verified flag + logo + >= 1 category + name >= 3 chars
+ * - category pages (live-tv): >= MIN_MEMBERS eligible channels
+ */
+
+const MAX_PLAUSIBLE_YEAR = new Date().getUTCFullYear() + 1;
+const MOVIE_NAME_MIN = 2;
+const SERIES_NAME_MIN = 3;
+const CHANNEL_NAME_MIN = 3;
+export const CATEGORY_MIN_MEMBERS = 12;
+
+const SYNOPSIS_WARNING =
+  "no synopsis field in source catalog — description generated from verified facts only; needs editorial review";
+
+// ---------- row shapes ----------
+
+export interface MovieRec {
+  id: number;
+  name: string;
+  year: number | null;
+  quality: string | null;
+  lang: string | null;
+  cat: string;
+  ext: string;
+  logo: string;
+}
+export interface SeriesRec {
+  id: number;
+  name: string;
+  year: number | null;
+  langs: string | null;
+  eps: number;
+  logo: string;
+  seasons: number;
+}
+export interface ChannelRec {
+  id: string;
+  name: string;
+  country: string | null;
+  categories: string[];
+  logo: string;
+  quality: string | null;
+  verified: number;
+}
+
+export type RegistryKind = "landing" | "movie" | "series" | "channel" | "category";
+
+export interface RegistryEntry {
+  kind: RegistryKind;
+  slug: string | null;
+  url: string; // site path, trailing slash normalized
+  canonical: string; // absolute production URL
+  title: string;
+  description: string;
+  h1: string;
+  ogImage: string | null;
+  indexable: boolean;
+  sourceFields: string[];
+  warnings: string[];
+  movieId?: number;
+  seriesId?: number;
+  channelId?: string;
+  categoryKey?: string;
+}
+
+export interface SeoRegistry {
+  builtAt: string;
+  landings: RegistryEntry[];
+  movies: RegistryEntry[];
+  series: RegistryEntry[];
+  channels: RegistryEntry[];
+  categories: RegistryEntry[];
+  all: RegistryEntry[];
+  counts: {
+    moviesTotalGroups: number;
+    moviesEligible: number;
+    seriesTotal: number;
+    seriesEligible: number;
+    channelsTotal: number;
+    channelsEligible: number;
+    categoriesEligible: number;
+  };
+}
+
+// ---------- data access (own readonly connection, cached like zeo.ts) ----------
+
+const g = globalThis as unknown as {
+  __spSeoDb?: Database.Database;
+  __spSeoChannels?: ChannelRec[];
+  __spSeoRegistry?: { at: number; reg: SeoRegistry };
+};
+
+function zeoDb(): Database.Database {
+  if (g.__spSeoDb) return g.__spSeoDb;
+  const db = new Database(path.join(process.cwd(), "data", "zeo", "zeo.db"), {
+    readonly: true,
+    fileMustExist: true,
+  });
+  db.pragma("query_only = 1");
+  g.__spSeoDb = db;
+  return db;
+}
+
+function loadChannels(): ChannelRec[] {
+  if (g.__spSeoChannels) return g.__spSeoChannels;
+  const raw = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "data", "channels.json"), "utf8")
+  ) as Array<Record<string, unknown>>;
+  g.__spSeoChannels = raw.map((c) => ({
+    id: String(c.id),
+    name: String(c.name ?? ""),
+    country: (c.country as string) ?? null,
+    categories: Array.isArray(c.categories) ? (c.categories as string[]) : [],
+    logo: typeof c.logo === "string" ? c.logo : "",
+    quality: (c.quality as string) ?? null,
+    verified: typeof c.verified === "number" ? c.verified : 0,
+  }));
+  return g.__spSeoChannels;
+}
+
+function saneYear(y: number | null): number | null {
+  return y != null && y >= 1900 && y <= MAX_PLAUSIBLE_YEAR ? y : null;
+}
+
+function eraLike(cat: string): boolean {
+  return /^\d{4}/.test(cat.trim());
+}
+
+// categoryLabel is imported from ./site (single definition)
+
+// ---------- metadata builders (deterministic from verified inputs) ----------
+
+function movieMeta(m: MovieRec): Pick<RegistryEntry, "title" | "description" | "h1"> {
+  const year = saneYear(m.year);
+  const yPart = year ? ` (${year})` : "";
+  const genre = m.cat && !eraLike(m.cat) ? m.cat : null;
+  const bits: string[] = [];
+  if (genre) bits.push(`a ${genre} movie`);
+  if (m.lang) bits.push(`audio in ${m.lang}`);
+  if (m.quality) bits.push(`${m.quality} stream`);
+  const fact = bits.length ? bits.join(", ") : "full movie details and streaming quality below";
+  return {
+    title: `Watch ${m.name}${yPart} on StreamPlay`.slice(0, 70),
+    description: `Stream ${m.name}${yPart} on StreamPlay — ${fact}. Watch on demand in your browser, free and without sign-up.`.replace(
+      /\s+/g,
+      " "
+    ),
+    h1: `${m.name}${yPart}`,
+  };
+}
+
+function seriesMeta(s: SeriesRec): Pick<RegistryEntry, "title" | "description" | "h1"> {
+  const year = saneYear(s.year);
+  const yPart = year ? ` (${year})` : "";
+  const seasonWord = s.seasons === 1 ? "season" : "seasons";
+  const epWord = s.eps === 1 ? "episode" : "episodes";
+  const langPart = s.langs ? `, available in ${s.langs}` : "";
+  return {
+    title: `${s.name}${yPart} — StreamPlay Series`.slice(0, 70),
+    description: `Watch ${s.name}${yPart} on StreamPlay. ${s.eps} ${epWord} across ${s.seasons} ${seasonWord}${langPart}. Browse the full episode list and play on demand.`.replace(
+      /\s+/g,
+      " "
+    ),
+    h1: `${s.name}${yPart}`,
+  };
+}
+
+function channelMeta(c: ChannelRec): Pick<RegistryEntry, "title" | "description" | "h1"> {
+  const cats = c.categories.slice(0, 2).map(categoryLabel).join(" & ") || "free";
+  const country = c.country ? ` from ${c.country}` : "";
+  const verified = c.verified === 1 ? " Verified free stream" : "";
+  return {
+    title: `${c.name} — Watch Live on StreamPlay`.slice(0, 70),
+    description: `Watch ${c.name} live on StreamPlay — free ${cats} channel${country}.${verified} Stream in your browser, no sign-up required.`.replace(
+      /\s+/g,
+      " "
+    ),
+    h1: c.name,
+  };
+}
+
+function categoryMeta(key: string, count: number): Pick<RegistryEntry, "title" | "description" | "h1"> {
+  const label = categoryLabel(key);
+  return {
+    title: `${label} Live TV Channels — Watch Free | StreamPlay`.slice(0, 70),
+    description: `Browse ${count} free ${label} live TV channels on StreamPlay. See channel details and start watching in your browser — no sign-up required.`,
+    h1: `${label} Live TV Channels`,
+  };
+}
+
+// ---------- registry build ----------
+
+function movieEntry(m: MovieRec): RegistryEntry {
+  const slug = `${slugify(m.name)}-${m.id}`;
+  const meta = movieMeta(m);
+  return {
+    kind: "movie",
+    slug,
+    url: `/movies/${slug}/`,
+    canonical: absoluteUrl(`/movies/${slug}/`),
+    ...meta,
+    ogImage: m.logo || null,
+    indexable: true,
+    sourceFields: ["name", "year", "cat", "lang", "quality", "ext", "logo"],
+    warnings: [SYNOPSIS_WARNING],
+    movieId: m.id,
+  };
+}
+
+function seriesEntry(s: SeriesRec): RegistryEntry {
+  const slug = `${slugify(s.name)}-${s.id}`;
+  const meta = seriesMeta(s);
+  return {
+    kind: "series",
+    slug,
+    url: `/webseries/${slug}/`,
+    canonical: absoluteUrl(`/webseries/${slug}/`),
+    ...meta,
+    ogImage: s.logo || null,
+    indexable: true,
+    sourceFields: ["name", "year", "langs", "eps", "seasons", "logo"],
+    warnings: [SYNOPSIS_WARNING],
+    seriesId: s.id,
+  };
+}
+
+function channelEntry(c: ChannelRec): RegistryEntry {
+  const slug = slugify(c.id);
+  const meta = channelMeta(c);
+  return {
+    kind: "channel",
+    slug,
+    url: `/live-tv/${slug}/`,
+    canonical: absoluteUrl(`/live-tv/${slug}/`),
+    ...meta,
+    ogImage: c.logo || null,
+    indexable: true,
+    sourceFields: ["name", "categories", "country", "verified", "quality", "logo"],
+    warnings: [],
+    channelId: c.id,
+  };
+}
+
+function categoryEntry(key: string, count: number): RegistryEntry {
+  const slug = slugify(key);
+  const meta = categoryMeta(key, count);
+  return {
+    kind: "category",
+    slug,
+    url: `/live-tv/category/${slug}/`,
+    canonical: absoluteUrl(`/live-tv/category/${slug}/`),
+    ...meta,
+    ogImage: null,
+    indexable: true,
+    sourceFields: ["categories", "count-of-eligible-channels"],
+    warnings: [],
+    categoryKey: key,
+  };
+}
+
+export function buildRegistry(): SeoRegistry {
+  if (g.__spSeoRegistry && Date.now() - g.__spSeoRegistry.at < 10 * 60 * 1000) {
+    return g.__spSeoRegistry.reg;
+  }
+
+  const db = zeoDb();
+  const maxYear = MAX_PLAUSIBLE_YEAR;
+
+  // Movies: one representative per distinct (sort, year) — same ranking the
+  // app grid uses (mp4 > mkv > other, EN first, poster, newest id). A group
+  // is eligible when ANY of its rows carries a quality label; the group's
+  // displayed quality is the best label available across its rows.
+  const movieRows = db
+    .prepare(
+      `WITH base AS (
+         SELECT id, name, sort, year, quality, lang, cat, ext, logo,
+           ROW_NUMBER() OVER (
+             PARTITION BY sort, year
+             ORDER BY CASE ext WHEN 'mp4' THEN 0 WHEN 'mkv' THEN 1 ELSE 2 END,
+                      CASE lang WHEN 'EN' THEN 0 ELSE 1 END,
+                      CASE WHEN logo != '' THEN 0 ELSE 1 END,
+                      id DESC
+           ) AS rn,
+           MAX(CASE WHEN quality IS NOT NULL AND quality != '' THEN quality END) OVER (PARTITION BY sort, year) AS best_quality
+         FROM movies
+       )
+       SELECT id, name, year, quality, lang, cat, ext, logo, best_quality
+       FROM base
+       WHERE rn = 1
+         AND logo != ''
+         AND year IS NOT NULL AND year BETWEEN 1900 AND ?
+         AND LENGTH(TRIM(name)) >= ?
+         AND best_quality IS NOT NULL`
+    )
+    .all(maxYear, MOVIE_NAME_MIN) as Array<MovieRec & { best_quality: string | null }>;
+
+  const movies = movieRows.map((r) =>
+    movieEntry({ ...r, quality: r.quality || r.best_quality || null })
+  );
+
+  // Series
+  const seasonCounts = new Map<number, number>(
+    db
+      .prepare(`SELECT sid, COUNT(DISTINCT season) AS s FROM episodes GROUP BY sid`)
+      .all() as Array<{ sid: number; s: number }>
+      .map((r) => [r.sid, r.s])
+  );
+  const seriesRows = db
+    .prepare(
+      `SELECT id, name, year, langs, eps, logo FROM series
+       WHERE logo != '' AND eps > 0
+         AND year IS NOT NULL AND year BETWEEN 1900 AND ?
+         AND LENGTH(TRIM(name)) >= ?`
+    )
+    .all(maxYear, SERIES_NAME_MIN) as Array<SeriesRec>;
+  const series = seriesRows.map((r) =>
+    seriesEntry({ ...r, seasons: Math.max(1, seasonCounts.get(r.id) ?? 1) })
+  );
+
+  // Channels
+  const channelsAll = loadChannels();
+  const eligibleChannels = channelsAll.filter(
+    (c) =>
+      c.verified === 1 &&
+      c.logo &&
+      c.categories.length > 0 &&
+      c.name.trim().length >= CHANNEL_NAME_MIN
+  );
+  const channels = eligibleChannels
+    .map(channelEntry)
+    .sort((a, b) => a.title.localeCompare(b.title));
+
+  // Category pages built from ELIGIBLE channels only (real member lists)
+  const byCat = new Map<string, number>();
+  for (const c of eligibleChannels) {
+    for (const k of c.categories) byCat.set(k, (byCat.get(k) ?? 0) + 1);
+  }
+  const categories = [...byCat.entries()]
+    .filter(([, n]) => n >= CATEGORY_MIN_MEMBERS)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => categoryEntry(k, n));
+
+  const landings: RegistryEntry[] = [
+    {
+      kind: "landing",
+      slug: null,
+      url: "/",
+      canonical: absoluteUrl("/"),
+      title: "StreamPlay – Discover Movies, Series & Live TV",
+      description:
+        "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
+      h1: "Discover Movies, Series & Live TV",
+      ogImage: absoluteUrl("/brand/og.jpg"),
+      indexable: true,
+      sourceFields: ["approved-copy"],
+      warnings: [],
+    },
+    {
+      kind: "landing",
+      slug: null,
+      url: "/movies/",
+      canonical: absoluteUrl("/movies/"),
+      title: "Browse Movies Online by Genre | StreamPlay",
+      description:
+        "Explore the StreamPlay movie catalog by genre and title. Discover available films, review movie details and find your next movie to watch.",
+      h1: "Explore Movies",
+      ogImage: absoluteUrl("/brand/og.jpg"),
+      indexable: true,
+      sourceFields: ["approved-copy", "movies-catalog"],
+      warnings: [],
+    },
+    {
+      kind: "landing",
+      slug: null,
+      url: "/webseries/",
+      canonical: absoluteUrl("/webseries/"),
+      title: "Explore TV Series & Shows | StreamPlay",
+      description:
+        "Discover TV series on StreamPlay. Browse available shows, explore genres and view series information and episode details where available.",
+      h1: "Explore Webseries",
+      ogImage: absoluteUrl("/brand/og.jpg"),
+      indexable: true,
+      sourceFields: ["approved-copy", "series-catalog"],
+      warnings: [],
+    },
+    {
+      kind: "landing",
+      slug: null,
+      url: "/live-tv/",
+      canonical: absoluteUrl("/live-tv/"),
+      title: "Live TV Channels & Listings | StreamPlay",
+      description:
+        "Explore the StreamPlay live TV directory. Browse available channels by category, discover channel information and check programme listings where available.",
+      h1: "Explore Live TV Channels",
+      ogImage: absoluteUrl("/brand/og.jpg"),
+      indexable: true,
+      sourceFields: ["approved-copy", "channels-catalog"],
+      warnings: [],
+    },
+  ];
+
+  const reg: SeoRegistry = {
+    builtAt: new Date().toISOString(),
+    landings,
+    movies,
+    series,
+    channels,
+    categories,
+    all: [...landings, ...categories, ...movies, ...series, ...channels],
+    counts: {
+      moviesTotalGroups: (
+        db.prepare(`SELECT COUNT(*) AS c FROM (SELECT 1 FROM movies GROUP BY sort, year)`).get() as { c: number }
+      ).c,
+      moviesEligible: movies.length,
+      seriesTotal: (
+        db.prepare(`SELECT COUNT(*) AS c FROM series`).get() as { c: number }
+      ).c,
+      seriesEligible: series.length,
+      channelsTotal: channelsAll.length,
+      channelsEligible: channels.length,
+      categoriesEligible: categories.length,
+    },
+  };
+
+  g.__spSeoRegistry = { at: Date.now(), reg };
+  return reg;
+}
+
+// ---------- page-side lookups ----------
+
+function findBySlug(list: RegistryEntry[], slug: string): RegistryEntry | null {
+  return list.find((e) => e.slug === slug) ?? null;
+}
+
+export const findMovieEntry = (slug: string) => findBySlug(buildRegistry().movies, slug);
+export const findSeriesEntry = (slug: string) => findBySlug(buildRegistry().series, slug);
+export const findChannelEntry = (slug: string) => findBySlug(buildRegistry().channels, slug);
+export const findCategoryEntry = (slug: string) => findBySlug(buildRegistry().categories, slug);
+
+export function getMovieRecord(id: number): MovieRec | null {
+  return (
+    (zeoDb()
+      .prepare(`SELECT id, name, year, quality, lang, cat, ext, logo FROM movies WHERE id = ?`)
+      .get(id) as MovieRec | undefined) ?? null
+  );
+}
+
+export function getSeriesRecord(id: number): SeriesRec | null {
+  const row = zeoDb()
+    .prepare(`SELECT id, name, year, langs, eps, logo FROM series WHERE id = ?`)
+    .get(id) as Omit<SeriesRec, "seasons"> | undefined;
+  if (!row) return null;
+  const seasons = (
+    zeoDb()
+      .prepare(`SELECT COUNT(DISTINCT season) AS s FROM episodes WHERE sid = ?`)
+      .get(id) as { s: number }
+  ).s;
+  return { ...row, seasons: Math.max(1, seasons) };
+}
+
+export function getChannelRecord(id: string): ChannelRec | null {
+  return loadChannels().find((c) => c.id === id) ?? null;
+}
+
+export function getCategoryMembers(key: string): RegistryEntry[] {
+  return buildRegistry().channels.filter((e) =>
+    (getChannelRecord(e.channelId!)?.categories ?? []).includes(key)
+  );
+}

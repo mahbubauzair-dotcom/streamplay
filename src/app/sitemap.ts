@@ -1,22 +1,25 @@
 import type { MetadataRoute } from "next";
+import { buildRegistry } from "@/lib/seo/registry";
 
-// StreamPlay is a hash-routed SPA: the only server-rendered URL is "/".
-// Hash fragments (#/home, #/watch/...) never reach the server and are
-// invalid in sitemap URLs per the sitemap protocol, so the honest
-// crawlable surface is exactly one canonical URL.
-//
-// Env chain mirrors layout.tsx, but defaults to the production domain —
-// a sitemap containing localhost or per-deployment URLs would be wrong.
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://stream.playbeatdigital.store";
+export const revalidate = 3600;
 
+/**
+ * Dynamic sitemap from the SEO content registry (single source of truth).
+ * Includes ONLY eligible, canonical public URLs: landings, category pages,
+ * eligible movie/series/channel detail pages. Admin, private, API, search,
+ * tokenized and non-eligible records are excluded by construction.
+ *
+ * No lastmod is emitted: the catalog has no trustworthy per-record
+ * timestamps, and fabricating "today" for every URL is worse than omitting
+ * it (spec Part 7).
+ */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    {
-      url: `${siteUrl}/`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 1,
-    },
-  ];
+  const reg = buildRegistry();
+  return reg.all
+    .filter((e) => e.indexable)
+    .map((e) => ({
+      url: e.canonical,
+      changeFrequency: e.kind === "landing" ? ("daily" as const) : ("weekly" as const),
+      priority: e.kind === "landing" ? 1 : e.kind === "category" ? 0.7 : 0.6,
+    }));
 }

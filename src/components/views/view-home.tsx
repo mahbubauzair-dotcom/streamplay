@@ -29,6 +29,10 @@ export function ViewHome() {
     <div className="pb-4">
       <SpotlightHero />
       <div className="mx-auto max-w-[1360px] px-5 pt-8 md:px-12 max-[760px]:px-4">
+        {/* single, visible page H1 (SEO + a11y): describes the whole homepage */}
+        <h1 className="mb-[26px] text-[26px] font-bold leading-[1.2] tracking-[-0.7px] max-[760px]:text-[21px] max-[760px]:mb-5">
+          Discover Movies, Series &amp; Live TV
+        </h1>
         <ContinueWatchingRow />
         <TrendingRow />
         <LiveTvRow />

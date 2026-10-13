@@ -48,32 +48,6 @@ export function Navbar() {
     }
   }
 
-  // Live TV → the homepage's Live TV section (real functionality). From another
-  // route, go home first, then scroll once the section has rendered.
-  const goLiveTv = () => {
-    setMenuOpen(false)
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const scroll = () =>
-      document.getElementById("sp-livetv")?.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
-        block: "start",
-      })
-    if (route.name === "home") {
-      scroll()
-      return
-    }
-    navigate("#/")
-    let tries = 0
-    const tick = () => {
-      if (document.getElementById("sp-livetv")) {
-        scroll()
-        return
-      }
-      if (++tries < 60) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }
-
   const activeName =
     route.name === "watch" || route.name === "browse"
       ? "browse"
@@ -106,15 +80,16 @@ export function Navbar() {
       <button onClick={() => { setMenuOpen(false); navigate("#/browse") }} className={linkCls(activeName === "browse")} aria-current={activeName === "browse" ? "page" : undefined}>
         Watch {underline(activeName === "browse")}
       </button>
-      <button onClick={goLiveTv} className={linkCls(false)}>
+      {/* public SEO landing pages — real crawlable anchors (spec Part 2) */}
+      <a href="/live-tv/" onClick={() => setMenuOpen(false)} className={linkCls(false)}>
         Live TV
-      </button>
-      <button onClick={() => { setMenuOpen(false); navigate("#/movies") }} className={linkCls(activeName === "cinema")} aria-current={activeName === "cinema" ? "page" : undefined}>
+      </a>
+      <a href="/movies/" onClick={() => setMenuOpen(false)} className={linkCls(activeName === "cinema")} aria-current={activeName === "cinema" ? "page" : undefined}>
         Movies {underline(activeName === "cinema")}
-      </button>
-      <button onClick={() => { setMenuOpen(false); navigate("#/series") }} className={linkCls(activeName === "series")} aria-current={activeName === "series" ? "page" : undefined}>
+      </a>
+      <a href="/webseries/" onClick={() => setMenuOpen(false)} className={linkCls(activeName === "series")} aria-current={activeName === "series" ? "page" : undefined}>
         Webseries {underline(activeName === "series")}
-      </button>
+      </a>
       <button onClick={() => { setMenuOpen(false); navigate("#/favorites") }} className={linkCls(activeName === "mylist")} aria-current={activeName === "mylist" ? "page" : undefined}>
         My List {favCount > 0 && <span className="ml-1 rounded-full bg-[#ee0a3b1f] px-1.5 py-px font-mono text-[10px] text-[#ff567a]">{favCount}</span>}
         {underline(activeName === "mylist")}
@@ -207,9 +182,9 @@ export function Navbar() {
         <div className="grid grid-cols-1 gap-1 px-4 py-3">
           <MobileLink icon={House} label="Home" active={activeName === "home"} onClick={() => { setMenuOpen(false); navigate("#/") }} />
           <MobileLink icon={ListVideo} label="Watch" active={activeName === "browse"} onClick={() => { setMenuOpen(false); navigate("#/browse") }} />
-          <MobileLink icon={Radio} label="Live TV" onClick={goLiveTv} />
-          <MobileLink icon={Clapperboard} label="Movies" active={activeName === "cinema"} onClick={() => { setMenuOpen(false); navigate("#/movies") }} />
-          <MobileLink icon={MonitorPlay} label="Webseries" active={activeName === "series"} onClick={() => { setMenuOpen(false); navigate("#/series") }} />
+          <MobileLink icon={Radio} label="Live TV" href="/live-tv/" />
+          <MobileLink icon={Clapperboard} label="Movies" active={activeName === "cinema"} href="/movies/" />
+          <MobileLink icon={MonitorPlay} label="Webseries" active={activeName === "series"} href="/webseries/" />
           <MobileLink icon={Heart} label="My List" badge={favCount > 0 ? favCount : undefined} active={activeName === "mylist"} onClick={() => { setMenuOpen(false); navigate("#/favorites") }} />
           <MobileLink icon={MonitorSmartphone} label="Devices" onClick={() => { setMenuOpen(false); openInfo("devices") }} />
           <div className="mt-2 border-t border-white/10 pt-3 pb-1">
@@ -225,15 +200,35 @@ function MobileLink({
   icon: Icon,
   label,
   onClick,
+  href,
   active,
   badge,
 }: {
   icon: React.ComponentType<{ className?: string }>
   label: string
-  onClick: () => void
+  onClick?: () => void
+  href?: string
   active?: boolean
   badge?: number
 }) {
+  if (href) {
+    return (
+      <a
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex items-center gap-3 rounded-lg px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+          active ? "bg-[#ee0a3b19] text-[#ff688d]" : "text-[#d3d7e0] hover:bg-white/5 hover:text-white"
+        )}
+      >
+        <Icon className="h-[18px] w-[18px] text-[#ff567a]" />
+        {label}
+        {badge != null && badge > 0 && (
+          <span className="ml-auto rounded-full bg-[#ee0a3b1f] px-1.5 py-px font-mono text-[10px] text-[#ff567a]">{badge}</span>
+        )}
+      </a>
+    )
+  }
   return (
     <button
       onClick={onClick}
