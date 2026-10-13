@@ -260,3 +260,25 @@ Work Log:
 Stage Summary:
 - GSC service-account support LIVE on production (main = GitHub = Vercel @ 4d92429).
 - Owner one-time steps remain: (1) enable Search Console API on project streamplay-seo (Google-provided console URL), (2) add streamplay-seo-bot@streamplay-seo.iam.gserviceaccount.com as Owner in GSC Settings → Users and permissions. After that the admin SEO panel GSC section populates with real 28d data.
+
+---
+Task ID: 21
+Agent: Super Z (main)
+Task: Create public legal pages (/privacy-policy/, /terms-of-service/) for Google Auth Platform Branding links, and deploy to production.
+
+Work Log:
+- Confirmed app had no public legal URLs (legal content existed only as in-app footer dialogs via legal-drafts.ts); probed /legal/privacy etc → 404.
+- Wired previously-created Google OAuth client into Vercel env: GOOGLE_OAUTH_CLIENT_ID + GOOGLE_OAUTH_CLIENT_SECRET upserted (prod+preview+dev) via scripts/vercel_env.py; verified alongside existing GSC_SERVICE_ACCOUNT_B64. App expects these exact names in src/lib/seo/gsc.ts (OAuth callback = /api/admin/seo/gsc/callback).
+- Created src/components/public/legal-page.tsx (shared renderer: PublicShell + PageIntro + breadcrumb JSON-LD + sections from LEGAL_DRAFTS, owner-verified content verbatim).
+- Created src/app/privacy-policy/page.tsx + src/app/terms-of-service/page.tsx (static metadata, self-canonical slash form, OG tags).
+- Extended src/app/sitemap.ts with the two legal URLs (priority 0.3, yearly).
+- bun run build green: both pages prerendered static.
+- Remote main was 95d045b; local main had 4 unpushed commits containing SECRETS (service-account key + OAuth client secret JSON under upload/). Used surgical worktree push at 95d045b with ONLY the 4 legal/sitemap files → remote main = f477430. Secrets NOT pushed.
+- Deployed via v13 gitSource API → dpl_AMuCFvk1pRrP2uUHACRp4zjABts8 READY.
+- Verified live: /privacy-policy(+/) and /terms-of-service(+/) 200, titles + self-canonicals correct, BreadcrumbList JSON-LD present, content spot-check ok, sitemap.xml now 8,826 URLs (+2), home/live-tv/movies 200.
+- Committed same changes locally as 37de539 (local main intentionally still ahead with secret-bearing upload commits — keep unpushed).
+
+Stage Summary:
+- Public legal pages LIVE: https://stream.playbeatdigital.store/privacy-policy/ and /terms-of-service/ (commit f477430 = GitHub main = Vercel prod).
+- Owner remaining steps: (1) paste both URLs into Google Auth Platform → Branding → privacy/terms links; (2) ADD redirect URI https://stream.playbeatdigital.store/api/admin/seo/gsc/callback under Clients → Streamplay (still the blocking piece for GSC OAuth connect); (3) redeploy not needed again — env vars already live with this deploy; then Connect GSC in admin panel (/#/admin/seo).
+- SECURITY: client_secret_*.json + streamplay-seo-23ff3990ba32.json exist ONLY in local commits (43d719d..841fa32 chain) — never push main without surgical worktree, or rotate both secrets and gitignore upload/.
