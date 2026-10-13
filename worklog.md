@@ -121,3 +121,22 @@ Work Log:
 Stage Summary:
 - SEO Audit module FULLY OPERATIONAL on production: crawler + persistence + history + auth gate all verified against live Supabase.
 - Remaining optional owner steps: PAGESPEED_API_KEY env; GSC OAuth (GOOGLE_OAUTH_CLIENT_ID/SECRET → Connect Google). Offered follow-up: add sitemap.xml + Sitemap directive to fix the HIGH issue.
+
+---
+Task ID: 15
+Agent: main (Super Z)
+Task: sitemap.xml generator + robots.txt Sitemap directive (owner requested), deploy, env audit
+
+Work Log:
+- Created src/app/sitemap.ts (Next MetadataRoute): honest single canonical URL (hash-SPA surface), env chain NEXT_PUBLIC_SITE_URL → production default (never localhost/VERCEL_URL in sitemap)
+- public/robots.txt: appended Sitemap: https://stream.playbeatdigital.store/sitemap.xml
+- Discovered sandbox cleanup had wiped disk-only tests/ (18 tests never committed) — recreated as tests/seo-crawler.test.ts + tests/seo-api-failures.test.ts with superset coverage (20 tests), one test bug fixed en route (localhost:1 is a different origin → SSRF guard correctly fired; replaced with stopped-server network-failure fixture). COMMITTED this time (3ef697d).
+- Set NEXT_PUBLIC_SITE_URL=https://stream.playbeatdigital.store in Vercel env (was missing; metadataBase/og fell back to VERCEL_URL deployment URLs) — og:image now absolute to canonical domain.
+- Deployed dpl_95XWkQ2B3bLPCZsMLDnnUNE7d8gw → READY.
+- Prod verification: /sitemap.xml valid XML w/ canonical loc; robots.txt serves Sitemap line; og:image absolute correct; fresh scan 21d521a4 persisted:true, issues {medium:1 (missing canonical), low:1 (7 H1s)} — down from {high:1, medium:2, low:1}; crossOriginUrls:0 (local-scan artifact gone as predicted); history shows 2 scans with before/after delta.
+- Vercel env key audit (no values read): present = ADMIN_TOKEN, CRON_SECRET, SUPABASE_URL, SUPABASE_ANON_KEY, ZEO_*; now also NEXT_PUBLIC_SITE_URL; still missing (optional) = PAGESPEED_API_KEY, GOOGLE_OAUTH_CLIENT_ID/SECRET.
+- GSC redirect URI for owner's OAuth client (derived at runtime from request origin): https://stream.playbeatdigital.store/api/admin/seo/gsc/callback
+
+Stage Summary:
+- HIGH sitemap issue RESOLVED and verified on production; audit now reports only canonical (MEDIUM) + H1 (LOW), both offered as next fix.
+- Test suite restored permanently in-repo: 20/20 pass.
