@@ -241,3 +241,22 @@ Work Log:
 Stage Summary:
 - Hardened player LIVE on production (main = GitHub = Vercel prod @ 668940f).
 - User guidance sent: retry channel, expect faster failover (≤12s per dead source vs up to 15s+15s before), auto second pass before Signal lost.
+
+---
+Task ID: 20
+Agent: main (Super Z)
+Task: GSC service-account integration (owner uploaded streamplay-seo-23ff3990ba32.json)
+
+Work Log:
+- Identified upload as GCP service account key: project streamplay-seo, SA email streamplay-seo-bot@streamplay-seo.iam.gserviceaccount.com (secrets handled inline only; never echoed).
+- gsc.ts: added service-account auth path — GSC_SERVICE_ACCOUNT_B64 (base64 key JSON) → RS256 JWT (node:crypto) → token endpoint → cached access token; OAuth refresh-token path retained as fallback (oauthConfigured() split from gscConfigured()); SA-aware honest states (SA with no properties → actionable error naming the SA email).
+- Route guards: POST (OAuth consent) requires oauthConfigured() with SA-mode message; GET setupHint covers both paths.
+- tests/gsc-service-account.test.ts: 4 network-free tests (JWT header/claims, RS256 signature verifies vs generated keypair, tamper rejection, env parsing) → suite 61/61.
+- Real probe (scripts/probe_gsc_service_account.mjs): JWT accepted by Google, token minted; sites.list → HTTP 403 "Search Console API has not been used in project 277036915250" — API not yet enabled on the GCP project (owner one-time click; URL captured from Google's error).
+- Restored sandbox-wiped data/zeo/zeo.db from zeo.db.gz via ensure-zeodb.mjs (routes-seo tests need it).
+- Set GSC_SERVICE_ACCOUNT_B64 (encrypted) on Vercel for production+preview+development via API.
+- Deployed dpl_HTL4B1YJCCmRk8Wq2sFURPN5oYDD → READY; prod 58/58 route checks pass.
+
+Stage Summary:
+- GSC service-account support LIVE on production (main = GitHub = Vercel @ 4d92429).
+- Owner one-time steps remain: (1) enable Search Console API on project streamplay-seo (Google-provided console URL), (2) add streamplay-seo-bot@streamplay-seo.iam.gserviceaccount.com as Owner in GSC Settings → Users and permissions. After that the admin SEO panel GSC section populates with real 28d data.
