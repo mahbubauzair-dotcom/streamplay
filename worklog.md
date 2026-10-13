@@ -225,3 +225,19 @@ Work Log:
 Stage Summary:
 - Root cause class: client-side attempt-chain brittleness, not data/proxy regression (infra proven healthy end-to-end)
 - Deploy: production deploy of hardened player; verify on prod after READY.
+
+---
+Task ID: 19-b
+Agent: main (Super Z)
+Task: Production deploy of hardened player + live verification
+
+Work Log:
+- Commit 668940f pushed to GitHub main (inline PAT, not stored).
+- Vercel production deploy dpl_6XUmk114HeZ6DE1L99UVCMfjoPzr → BUILDING → READY (~2min).
+- verify_routes.sh vs https://stream.playbeatdigital.store: 58/58 PASS.
+- Prod browser playback: AlJazeeraMubasher.qa readyState 4, paused=false, SRC 1/8, no Signal lost.
+- Format filter proven live: HRT1.hr (1 usable m3u8 + 1 .mpd) renders NO source switcher (attempts=1; old build showed SRC 1/3 with the .mpd burning 2 attempts).
+
+Stage Summary:
+- Hardened player LIVE on production (main = GitHub = Vercel prod @ 668940f).
+- User guidance sent: retry channel, expect faster failover (≤12s per dead source vs up to 15s+15s before), auto second pass before Signal lost.
