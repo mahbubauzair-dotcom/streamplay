@@ -200,3 +200,21 @@ Work Log:
 Stage Summary:
 - PREVIEW DEPLOYED AND VERIFIED: branch feat/seo-friendly-routes @ 0f4d47a live on preview, 57/57 local tests + 58/58 preview route checks + HTML evidence.
 - AWAITING OWNER EXPLICIT APPROVAL before any production deployment. Production currently serves pre-fix single-SPA state (cb4ca57-equivalent).
+
+---
+Task ID: 18
+Agent: main (Super Z)
+Task: Owner approval executed — production deploy of SEO routes + ~20K-channel catalog expansion (owner: "deploy what you build until now", "use the 20K channels")
+
+Work Log:
+- PRODUCTION RELEASE of feat/seo-friendly-routes: main fast-forwarded 7448fbb/cb4ca57 -> 213c5e4 (platform had left a junk .next auto-commit 2444fcb on local main — discarded, branch is source of truth), pushed to GitHub, deployed dpl_GV1u8cC5UcTShRqEUkdkg9zHbGfP (target=production) -> READY; verify_routes.sh vs https://stream.playbeatdigital.store = 58/58 PASS. Fix 1 (root canonical) + Fix 2 (1 H1) + 4 landings + detail SSR + sitemap/robots + hash compat now LIVE.
+- Parsed owner's index.html (Free-TV Player page, generated 2026-10-13): window.FREETV_CATALOG (stats: 20,048 entries from Free-TV 2,080 + iptv-org 17,968; 182 countries) + window.FREETV_CHANNELS["cc"] buckets = 39,384 entries (~18,215 unique stream URLs). Extracted via JSONDecoder.raw_decode; audited: 0 NSFW/adult groups. Inputs committed: scripts/freetv_channels_buckets.json.gz (1.4MB) + freetv_catalog_extracted.json (632KB).
+- scripts/merge_freetv_channels.py: URL-dedup merge into data/channels.json preserving existing ids/scores (favorites + registry URLs stable). Result: 10,071 -> 12,646 channels (+2,575; 834 FTV-verified), sources 14,305 -> 18,009 (+1,766 fallback sources on existing channels = redundancy/anti-buffering), verified 1,988, withLogo 10,750, 182 countries, 29 categories. Registry-eligible channels 1,748 -> sitemap 7,948 -> 8,824 URLs (public-only policy unchanged).
+- Regression caught in QA + fixed: my first meta.json regeneration DROPPED logoHosts (logo-proxy allowlist -> prod 403s on all logos) and languages facet. Restored: script now derives logoHosts (487 hosts) from catalog logos + languages (count>=15 policy from enrich_languages.py, names via committed scripts/lang_names.json). Also fixed: v13 API rejects target:"preview" (omit for preview); verify_routes.sh vacuous-PASS trap (wrong default port); bun standalone crash (serve with node); stale :3000 server trap.
+- Playback path verified on prod: stream-proxy returns 200 + valid 1080p HLS manifest for NEW merged source (Qatar Television 2) with ch= param; Hugo2.mk upstream 404 = dead upstream (player attempt-chain falls to next source); logo-proxy 200 real PNG after fix; sandbox browser decode stall = known env artifact (manifest 200 direct + blob src attached).
+- Deploys: 516f4cb (catalog) dpl_87DxdLJkdMrnFNZDfy1dfdU6zcwE READY; cceb2d4 (meta fix) dpl_tcY9tQSFMeUvHECrb5YwTs7gYHzL READY. Final prod state: 58/58 checks, catalog API 12,646 channels, sitemap 8,824 URLs.
+- Every commit pushed to GitHub (branch + main); worklog durable. Tokens used inline only, never stored — owner advised to revoke.
+
+Stage Summary:
+- LIVE ON PRODUCTION: SEO-friendly public routes (Fix 1 + Fix 2 + /movies/ /webseries/ /live-tv/ /browse/ + details + sitemap 8,824) AND expanded catalog (12,646 channels / 18,009 sources / 1,988 verified).
+- Not done: language enrichment for the 2,575 new channels (langs facet only on original 10,071 — enrich_languages.py can be re-run against iptv-org API later); GSC sitemap resubmission recommended to owner.
