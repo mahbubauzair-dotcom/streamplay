@@ -315,8 +315,16 @@ describe("sitemap.xml", () => {
 // ---------------------------------------------------------------------------
 
 describe("canonical + H1 regression guards", () => {
-  test("root layout sets a self-referencing canonical to /", () => {
-    expect(read("src/app/layout.tsx")).toContain('alternates: { canonical: absoluteUrl("/") }')
+  test("root canonical rendered on the SPA document only (single canonical everywhere)", () => {
+    const layout = read("src/app/layout.tsx")
+    const page = read("src/app/page.tsx")
+    // Next's metadata normalizer strips the trailing slash from the bare
+    // origin, so the root canonical is rendered as an explicit <link> in the
+    // SPA page ("/" document) — NOT in the root layout, which would duplicate
+    // the canonical on every public SEO page.
+    expect(page).toContain('<link rel="canonical" href={absoluteUrl("/")} />')
+    expect(layout).not.toContain('<link rel="canonical"')
+    expect(layout).not.toContain("alternates: { canonical")
   })
 
   test("hero components no longer render <h1> (single-H1 homepage)", () => {

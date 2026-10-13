@@ -19,6 +19,7 @@ import { BottomNav } from "@/components/tv/bottom-nav"
 import { fetchMeta } from "@/lib/api"
 import { useHashRoute } from "@/lib/router"
 import { hydrateStore, useStreamPlay } from "@/lib/store"
+import { absoluteUrl } from "@/lib/seo/site"
 
 export default function Home() {
   const route = useHashRoute()
@@ -71,6 +72,14 @@ export default function Home() {
 
   return (
     <>
+      {/* Canonical for the "/" document (all hash views share it). Rendered
+          here — not in the root layout — so public SEO pages under /movies/,
+          /webseries/, /live-tv/ and /browse/ emit exactly ONE canonical
+          (their own). Rendered explicitly because Next's metadata normalizer
+          strips the trailing slash from the bare-origin URL, breaking the
+          required "https://stream.playbeatdigital.store/" form. React hoists
+          it into <head>, including during SSR. */}
+      <link rel="canonical" href={absoluteUrl("/")} />
       <Navbar />
       <main className="flex-1">
         {route.name === "home" && <ViewHome key="home" />}

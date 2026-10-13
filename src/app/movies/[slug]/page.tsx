@@ -87,7 +87,6 @@ export default async function MovieDetailPage({ params }: Params) {
         <div className="flex flex-col gap-8 md:flex-row">
           <div className="w-full max-w-[260px] shrink-0">
             {entry.ogImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={entry.ogImage}
                 alt={`${movie.name} poster`}

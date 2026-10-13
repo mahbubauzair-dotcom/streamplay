@@ -36,7 +36,10 @@ export const metadata: Metadata = {
   title: "StreamPlay – Discover Movies, Series & Live TV",
   description:
     "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
-  alternates: { canonical: absoluteUrl("/") },
+  // NOTE: the root canonical is NOT set via alternates here — Next's metadata
+  // normalizer strips the trailing slash from the bare-origin URL, producing
+  // "https://…" instead of the required "https://…/" form. The root layout
+  // below renders the canonical <link> explicitly (React hoists it to head).
   keywords: ["StreamPlay", "IPTV", "free TV", "live channels", "streaming", "iptv-org", "Free-TV"],
   icons: {
     icon: [

@@ -78,7 +78,6 @@ export default async function ChannelDetailPage({ params }: Params) {
           <div className="w-full max-w-[260px] shrink-0">
             <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-white/5 p-8 ring-1 ring-white/10">
               {entry.ogImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={entry.ogImage} alt={`${ch.name} logo`} className="max-h-full max-w-full object-contain" loading="eager" />
               ) : (
                 <span className="text-2xl text-white/25">StreamPlay</span>

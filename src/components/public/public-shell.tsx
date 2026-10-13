@@ -21,7 +21,6 @@ export function PublicShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-white/5 bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between px-5 md:px-12">
           <Link href="/" className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/icon-96.png" alt="" className="h-7 w-7 rounded-md" />
             StreamPlay
           </Link>
@@ -103,7 +102,6 @@ export function PosterCard({
     <Link href={href} className="group block">
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/10 transition-all group-hover:ring-[#E5093A]/60">
         {img ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={img}
             alt={title}

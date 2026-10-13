@@ -2,10 +2,16 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // Public SEO routes control their own trailing-slash behavior via
-  // src/middleware.ts (308 to slash form) — disable Next's automatic
-  // redirects so the two don't fight (a fixed /movies -> /movies/ -> /movies
-  // loop would otherwise be possible).
+  // Canonical public SEO URLs are the SLASH form (/movies/, /movies/slug/ …).
+  // skipTrailingSlashRedirect stops Next from auto-308ing slash requests to
+  // the non-slash route path, so BOTH forms resolve:
+  //   - /movies/ and /movies/slug/ serve the page (canonical slash form)
+  //   - /movies  and /movies/slug   also serve the page natively
+  // Every page emits a self-referencing canonical to the slash form and the
+  // sitemap lists only slash URLs, so signals consolidate there.
+  // (A 308 from the bare form is impossible: Next strips trailing slashes
+  // from redirect destinations — config and middleware alike — when
+  // trailingSlash is false, which would create redirect loops.)
   skipTrailingSlashRedirect: true,
   // better-sqlite3 (zeo.db data layer) must stay external so the native addon
   // is loaded from node_modules instead of being bundled.
