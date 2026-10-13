@@ -282,3 +282,22 @@ Stage Summary:
 - Public legal pages LIVE: https://stream.playbeatdigital.store/privacy-policy/ and /terms-of-service/ (commit f477430 = GitHub main = Vercel prod).
 - Owner remaining steps: (1) paste both URLs into Google Auth Platform → Branding → privacy/terms links; (2) ADD redirect URI https://stream.playbeatdigital.store/api/admin/seo/gsc/callback under Clients → Streamplay (still the blocking piece for GSC OAuth connect); (3) redeploy not needed again — env vars already live with this deploy; then Connect GSC in admin panel (/#/admin/seo).
 - SECURITY: client_secret_*.json + streamplay-seo-23ff3990ba32.json exist ONLY in local commits (43d719d..841fa32 chain) — never push main without surgical worktree, or rotate both secrets and gitignore upload/.
+
+---
+Task ID: 22
+Agent: Super Z (main)
+Task: Fix Google OAuth verification rejection — privacy policy "insufficient content" + homepage-link requirement.
+
+Work Log:
+- Google automated check rejected the privacy policy: no Google-user-data disclosures + must be linked from app homepage.
+- Expanded privacy draft in legal-drafts.ts with 5 new sections (Google user data we access / what Search Console data includes + use / storage & protection / never sell-share-mine incl. no-AI-training commitments / revocation via myaccount.google.com/permissions); scope named exactly webmasters.readonly (fixed a readover typo); EFFECTIVE date bumped to October 14, 2026 across all drafts; Third-party services section now mentions Google.
+- footer.tsx: Terms of Service + Privacy Policy switched from in-app dialogs to real anchors /terms-of-service/ + /privacy-policy/ (homepage SSR HTML now contains crawlable links); other legal items stay dialogs.
+- public-shell.tsx: legal links row added to public pages footer.
+- Fixed lede date inconsistency (Oct 13 -> Oct 14) in both page files.
+- First surgical push was rejected non-fast-forward (worktree based on 95d045b vs remote f477430); rebuilt worktree on f477430, pushed delta-only commit 718b513. Secrets still excluded.
+- Deployed dpl_8x6aBd487uBjc6jwL761eXUB4FFu -> READY. Live verification: all 8 disclosure markers OK on /privacy-policy/, homepage SSR HTML has both footer anchors, privacy body ~2.2K words, dates consistent.
+- Committed locally for persistence.
+
+Stage Summary:
+- Privacy policy now comprehensively discloses Google user data handling (owner-only, read-only Search Console scope) and is linked from homepage + public pages footers.
+- Owner next: click Retry/resubmit in the Google Auth Platform verification/publish flow; also complete the pending GSC OAuth redirect URI (Clients -> Streamplay -> https://stream.playbeatdigital.store/api/admin/seo/gsc/callback) if not yet done.
