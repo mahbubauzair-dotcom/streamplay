@@ -181,3 +181,22 @@ Work Log:
 Stage Summary:
 - Branch feat/seo-friendly-routes @ d9e4052 (+ route-mapping/worklog commit): all owner requirements implemented and locally verified; PREVIEW DEPLOY ONLY next, production awaits explicit owner approval
 - Landings: / /movies/ /webseries/ /live-tv/ /browse/ (static ISR 1h); details SSR; sitemap ISR 1h
+
+---
+Task ID: 17-c
+Agent: main (Super Z)
+Task: Preview deploy of feat/seo-friendly-routes + full verification against the live preview (owner supplied one-time GitHub PAT + Vercel token inline; tokens never stored)
+
+Work Log:
+- Verified tokens inline: GitHub = mahbubauzair-dotcom (repoId 1414223473 private), Vercel = project streamplay / team_tCgCVncHJhJXwj7Kqi0bNfia.
+- Pushed feat/seo-friendly-routes (0f4d47a) to GitHub — first durable off-site copy of the branch. Remote main was already at cb4ca57 (pre-existing chore-only commit, no SEO work; not pushed by me).
+- v13 API preview deploy: target:"preview" is INVALID (only production/staging/custom) → omit target for preview. dpl_EE52zR8qaXaRSxwwywFj7DjBjwu2 → QUEUED→BUILDING→READY (~2min), sha 0f4d47a, zeo.db materialized from committed zeo.db.gz via ensure-zeodb.mjs (git-deploy path proven).
+- Preview URL: https://streamplay-git-feat-seo-friendly-routes-branify.vercel.app (also streamplay-7rys7kxhf-branify.vercel.app).
+- verify_routes.sh vs live preview: 58/58 PASS (landings, canonicals, H1, 404 policy, sitemap 7948 public URLs, robots Sitemap, GSC file byte-intact, admin 401 configured:true, catalog+zeo APIs).
+- HTML evidence on preview: / has exactly 1 canonical https://stream.playbeatdigital.store/ + 1 H1 (Fix 1+2); 4 landings unique title/desc/canonical/H1; live-tv detail SSRs "1+1 Ukraina (UA) — Watch Live on StreamPlay" with self canonical, 1 H1, 0 m3u8, 0 token leaks; invalid slugs + /favorites/ → true 404.
+- Production cross-check: / 200, /movies/ 308→404 (old SPA-only behavior), 0 canonical tags (pre-fix state) — untouched. Vercel prod deploy list shows dpl_EAUX6M78ancR3gndeh5hDk9sHiAT @ cb4ca57 READY (auto-deploy of the chore commit; no runtime change vs 7448fbb).
+- Worklog updated + pushed to branch (this commit).
+
+Stage Summary:
+- PREVIEW DEPLOYED AND VERIFIED: branch feat/seo-friendly-routes @ 0f4d47a live on preview, 57/57 local tests + 58/58 preview route checks + HTML evidence.
+- AWAITING OWNER EXPLICIT APPROVAL before any production deployment. Production currently serves pre-fix single-SPA state (cb4ca57-equivalent).
