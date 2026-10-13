@@ -23,6 +23,7 @@ import json
 import re
 import time
 from collections import Counter, defaultdict
+from urllib.parse import urlparse
 
 BASE = "/home/z/my-project"
 QUALITY_POINTS = {
@@ -280,6 +281,25 @@ def main():
         ),
         key=lambda x: (-x["count"], x["name"]),
     )
+
+    # logo hosts allowlist (consumed by /api/logo-proxy) — every host a catalog logo may come from
+    logo_hosts = sorted({
+        (urlparse(c["logo"]).hostname or "").lower()
+        for c in catalog if c.get("logo")
+    } - {""})
+
+    # language counts from channel langs (ISO-639-3; names via committed map)
+    # keep languages with a meaningful count (>= 15 channels) — same policy as
+    # scripts/enrich_languages.py so the UI filter stays clean
+    lang_names = json.load(open(f"{BASE}/scripts/lang_names.json"))
+    lang_counts = Counter(code for c in catalog for code in (c.get("langs") or []))
+    meta_languages = sorted(
+        (
+            {"code": code, "name": lang_names.get(code, code), "count": n}
+            for code, n in lang_counts.items() if n >= 15
+        ),
+        key=lambda x: (-x["count"], x["name"]),
+    )
     featured_ids_pref = [
         "BloombergTV.us", "EuronewsEnglish.fr", "NHKWorldJapan.jp",
         "ABCNewsLive.us", "ArirangTV.kr", "AlJazeeraDocumentary.qa",
@@ -304,6 +324,8 @@ def main():
         "featured": [c["id"] for c in featured[:10]],
         "stats": stats_out,
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "logoHosts": logo_hosts,
+        "languages": meta_languages,
     }
 
     json.dump(catalog, open(f"{BASE}/data/channels.json", "w"), separators=(",", ":"), ensure_ascii=False)
