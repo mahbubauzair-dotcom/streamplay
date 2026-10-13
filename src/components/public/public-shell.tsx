@@ -45,6 +45,17 @@ export function PublicShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
         </div>
+        <nav
+          aria-label="Legal links"
+          className="mx-auto mt-4 flex max-w-[1360px] flex-wrap gap-4 px-5 text-xs text-white/50 md:px-12"
+        >
+          <Link href="/privacy-policy/" className="transition-colors hover:text-white">
+            Privacy Policy
+          </Link>
+          <Link href="/terms-of-service/" className="transition-colors hover:text-white">
+            Terms of Service
+          </Link>
+        </nav>
       </footer>
     </div>
   );

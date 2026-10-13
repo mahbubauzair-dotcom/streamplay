@@ -27,7 +27,7 @@ export default function PrivacyPolicyPage() {
       path={PATH}
       lede={
         <>
-          Effective date: October 13, 2026 · StreamPlay is operated by PlayBeat Digital (Private)
+          Effective date: October 14, 2026 · StreamPlay is operated by PlayBeat Digital (Private)
           Limited, Abbottabad, Khyber Pakhtunkhwa, Pakistan.
         </>
       }

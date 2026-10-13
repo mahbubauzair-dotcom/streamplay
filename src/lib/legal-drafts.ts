@@ -31,7 +31,7 @@ const ENTITY = "PlayBeat Digital (Private) Limited"
 const ADDRESS = "House 334, Street 06, Jinnahabad, Abbottabad, Khyber Pakhtunkhwa 22010, Pakistan"
 const LEGAL_EMAIL = "admin@playbeatdigital.store"
 const SUPPORT_EMAIL = "support@playbeatdigital.store"
-const EFFECTIVE = "October 13, 2026"
+const EFFECTIVE = "October 14, 2026"
 
 const mailto = (email: string) => ({ label: email, href: `mailto:${email}` })
 
@@ -128,7 +128,7 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
       },
       {
         h: "Third-party services",
-        p: `StreamPlay relies on a small number of service providers: Vercel (hosting and CDN), Supabase (anonymous channel-vote storage) and platform relays that deliver stream data. Their processing is limited to delivering the service. Third-party video sources themselves may serve content from their own infrastructure under their own terms.`,
+        p: `StreamPlay relies on a small number of service providers: Vercel (hosting and CDN), Supabase (anonymous channel-vote storage) and platform relays that deliver stream data. Their processing is limited to delivering the service. When the site operator connects the private administration dashboard, Google processes Search Console API requests under Google's own terms — see the Google user data sections below. Third-party video sources themselves may serve content from their own infrastructure under their own terms.`,
       },
       {
         h: "Retention and security",
@@ -141,6 +141,26 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
       {
         h: "Your rights",
         p: `Depending on the law that applies to you, you may have rights to access, correct or delete personal data, or to object to processing. Since StreamPlay holds no identity data, the practical way to exercise control is clearing your browser's site data. For any privacy question or request, contact our privacy contact above.`,
+      },
+      {
+        h: "Google user data we access",
+        p: `StreamPlay's public service requires no Google login and end users never sign in with Google. The only Google user data StreamPlay can access is that of the site operator who connects StreamPlay's private administration dashboard to Google Search Console. That connection is established exclusively through Google's OAuth 2.0 flow, with the operator's explicit consent on Google's consent screen, and requests only the read-only scope https://www.googleapis.com/auth/webmasters.readonly. No other Google scopes, Gmail data, Drive data or profile data are requested.`,
+      },
+      {
+        h: "What the Search Console data includes and how it is used",
+        p: `For the Search Console properties the operator's Google account is authorized on, the dashboard reads: the list of Search Console sites on that account, search performance data (clicks, impressions, click-through rate and average position), the list of submitted sitemaps with their status, and indexing status from URL inspection. This data is used solely to display Search Console performance and indexing information to the operator inside the private dashboard so the operator can maintain and improve the site. It is used for no other purpose.`,
+      },
+      {
+        h: "How Google user data is stored and protected",
+        p: `We store only the OAuth refresh token required to keep the operator's dashboard connected. The refresh token is stored server-side in our Supabase database and is not exposed to browsers; short-lived access tokens exist only in server memory for the duration of an API request. No Google user data is retained beyond short-lived operational caches on our own servers. Disconnecting in the dashboard deletes the stored refresh token immediately.`,
+      },
+      {
+        h: "We never sell, share or mine Google user data",
+        p: `We do not sell Google user data. We do not share it with third parties except as needed to deliver the service (our hosting provider Vercel processes requests in transit, and Google processes API calls under its own terms). We do not allow humans to read this data except with the operator's consent, or when required by law or security necessity. We do not use Google user data for advertising, and we do not use it to train or improve machine-learning or artificial-intelligence models.`,
+      },
+      {
+        h: "Revoking Google access",
+        p: `The operator can revoke access at any time, in either of two ways: disconnecting Search Console in the private dashboard, which deletes the stored refresh token immediately; or via Google Account → Security → Third-party apps with account access (myaccount.google.com/permissions). After revocation StreamPlay can no longer read any Search Console data. Questions about this policy or our data practices can be sent to our privacy contact above.`,
       },
       { h: "Effective date", p: EFFECTIVE },
     ],
