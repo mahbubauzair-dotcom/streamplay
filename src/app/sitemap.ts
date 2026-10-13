@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { buildRegistry } from "@/lib/seo/registry";
+import { absoluteUrl } from "@/lib/seo/site";
 
 export const revalidate = 3600;
 
@@ -15,11 +16,17 @@ export const revalidate = 3600;
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const reg = buildRegistry();
-  return reg.all
+  const entries = reg.all
     .filter((e) => e.indexable)
     .map((e) => ({
       url: e.canonical,
       changeFrequency: e.kind === "landing" ? ("daily" as const) : ("weekly" as const),
       priority: e.kind === "landing" ? 1 : e.kind === "category" ? 0.7 : 0.6,
     }));
+  // Public legal pages (Google Auth Platform branding links to these).
+  const legal: MetadataRoute.Sitemap = [
+    { url: absoluteUrl("/privacy-policy/"), changeFrequency: "yearly", priority: 0.3 },
+    { url: absoluteUrl("/terms-of-service/"), changeFrequency: "yearly", priority: 0.3 },
+  ];
+  return [...entries, ...legal];
 }
