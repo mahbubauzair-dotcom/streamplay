@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "streamplay-seo",
+  "private_key_id": "23ff3990ba32abb14c9c6d9ce952ee692b8bf95f",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDSz31yTQMbo4oS\nb1/wHH71cDv2fo19GfbE5fK9wfKqJGQFhwfVLA/7AZ/mhsCQvC+51S29HZBRjWug\nUGPP/MC/oq0EbS0czIvSifJKBS7KOPlUW2Si/GXijTyxnJA3nroAgCkijFF0RvrG\nKUZYDCMKvYSgkCm3AjqiCA7yLUBLzwCOJ9eg3Gk35MlALDfYND2+1nDXP4TZkjgy\n6AR9RtfuEOl8+ASwVuotahAsF4y9vKBoEi7blRy7iMsQvFhPz8hFRkqcYyVk1NwV\nhT8x1WVtRv7qY8DMY97wzZ+v057T75oLvjEK67xxBgYbUflKKl2Gt4REPqQgziqO\n9/RR/g+7AgMBAAECggEAL2zFTGr92YBrheUvYI2QlDepDbV/sBaguMAAYWcZ5+Pi\n6olrni3Y9H9zkQFcndLwK67FKOfXOTmG7lxXcAls9U+r+7Rx8yojBHzLGJLc6Vpy\n4OLkm3QLmbFrZ4uQuCqJrqYmWuLVSkLTlLPhYtpsIbTr+tEjyUuDlEMa1amPbt4c\npwLN+Eb5rELNs2mJlmm9Z75RHK3n2eDaeSgqlpNnDjbtHc9N1G9UnTbk9N2kcnMa\nonzSuJWDFZX1cXbKdufNkk05VOWryCPeeqa02jOu3cWHyQptGtT9hvsJbCldn3VV\nMRNn2N2aiMr/d0MmhrlWoqw/vw+hntanbfR4BMIuuQKBgQDxvCcTrVhlZ6pwmy/j\nGUxeOrXgqg5C0c4vgzONUOVuO3aXiSI0aZ/pqqu/6qTlknIp1pb6dpxpG8MxfBiT\n3kOm3rXhctb3cB5FNYr/iiefSlCedgDJCTeiK2tWyts3nOOXwRPbTuUb6S4Jxx72\nrD4PEPqZUD1v0BcaDi1xThia4wKBgQDfQCrAO+fJc0W6kAqCJwDhPEOfbjXFnYXr\nFM1O/WUTBnpZF+97s+cotx7aIG3mDLrmSuzR1ObbjwPonMDM7lFEsLgGA53lXK8K\n9XP8E9g6DEdXmRSy7bzsATwumj27JRxw4/4osEn5NVBjkXkr5G4lJtk4yeioZDE4\np4xgbEqXSQKBgDckuq1Mb8vCGClT3Vqq3LbqIa88W8B2Z9iCz3G/MHcy7VyoFbtr\nFOWS31cKSc9s1sogf5RnFksL4D0bl+ezXi9kwozJS6xqUR1sl2avt1Yo97cOKCO0\nDJLb4MKNx/Apw+lMTCFNIAp76NqmJ7QRmp6JOwFaQomNKJfy//7G1+oNAoGBALCW\nsfoyqGpJeutSSm2e6mw+3gJ7C5+PtUE4yBlmCBAffKGCdFT1/a/QAWBqbGOeyCun\nMmHbtOwQ2PejHkI7dB8QZc+kBr5JLNBPTPokvFFWKwxYMu5BbMGFTJRUPuYMOc32\nGbEXmLu99yN7C0yzuIg8jXAFDbo83k5BAaG3pty5AoGAQtlgkxswfhfw4e+4w0nE\ndBOeHXziPYpYQHT7+NDconGRkLRW6uGrhP5c5gIWc73jNqCzdcRipvBeQqeX4CJ0\nnUTK5qiiLMldLnZQVBTMX0NB+HGNZSHpczuZFCdF0/QgaAhsg3eFLlqFSf7gmmiQ\nn/agTwTw2Mz4fpU5R6o4Cds=\n-----END PRIVATE KEY-----\n",
+  "client_email": "streamplay-seo-bot@streamplay-seo.iam.gserviceaccount.com",
+  "client_id": "103984130963881940527",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/streamplay-seo-bot%40streamplay-seo.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
