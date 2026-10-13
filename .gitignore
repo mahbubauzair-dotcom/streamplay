@@ -1,2 +1,9 @@
 skills/
 node_modules/
+
+# build artifacts & local runtime files
+.next/
+next-env.d.ts
+preview-server.log
+data/zeo/zeo.db
+*.log
