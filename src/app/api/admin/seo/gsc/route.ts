@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
   gscConfigured,
+  oauthConfigured,
+  serviceAccount,
   buildAuthUrl,
   getAccessToken,
   fetchSnapshot,
@@ -32,9 +34,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       state: { status: "not_configured" },
       setupHint:
-        "Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in Vercel (OAuth web client, redirect URI " +
+        "Either set GSC_SERVICE_ACCOUNT_B64 (base64 of a GCP service-account JSON key — its email must be added as an Owner on the Search Console property) or set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in Vercel (OAuth web client, redirect URI " +
         oauthRedirectUri(req) +
-        "), enable the Search Console API, then redeploy.",
+        "), then redeploy.",
     })
   }
 
@@ -52,8 +54,17 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!adminTokenOk(req)) return adminUnauthorized()
-  if (!gscConfigured()) {
-    return NextResponse.json({ error: "Google OAuth env vars not configured", configured: false }, { status: 503 })
+  if (!oauthConfigured()) {
+    const sa = serviceAccount()
+    return NextResponse.json(
+      {
+        error: sa
+          ? "Service-account mode is active — OAuth consent flow is unavailable (and unnecessary). If the panel shows an error, add the service-account email as an Owner on the Search Console property."
+          : "Google OAuth env vars not configured",
+        configured: false,
+      },
+      { status: 503 }
+    )
   }
 
   const state = crypto.randomUUID()

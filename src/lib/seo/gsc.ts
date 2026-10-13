@@ -1,19 +1,27 @@
 /**
  * Google Search Console API client (server-side only).
  *
- * Uses the owner's OAuth refresh token (stored server-side in Supabase by
- * the admin OAuth flow) to read REAL data: site list, search analytics
- * (clicks / impressions / CTR / position), sitemaps, and a URL-inspection
- * for the homepage (indexing status).
+ * Auth, in priority order:
+ *  1. Service account (GSC_SERVICE_ACCOUNT_B64 = base64 of the GCP service-account
+ *     JSON key) — RS256 JWT exchanged for an access token at Google's token
+ *     endpoint. The service account's email must be added as an OWNER on the
+ *     Search Console property (GSC Settings → Users and permissions).
+ *  2. Owner OAuth refresh token (stored server-side in Supabase by the admin
+ *     OAuth flow).
+ *
+ * Reads REAL data: site list, search analytics (clicks / impressions / CTR /
+ * position), sitemaps, and a URL-inspection for the homepage.
  *
  * Honesty rules enforced here:
- *  - "not_configured" (no OAuth env vars) ≠ "not_connected" (env ok, owner
- *    never consented) ≠ "error" (Google rejected the call) ≠ empty rows.
+ *  - "not_configured" (no auth env vars) ≠ "not_connected" (env ok, owner
+ *    never consented / SA has no property) ≠ "error" (Google rejected the
+ *    call) ≠ empty rows.
  *  - Zero rows from Google are reported as zero WITH the caveat that a
  *    newly-verified property can also legitimately have no data yet.
  *  - Nothing is ever fabricated: no synthetic rankings, no estimated traffic.
  */
 
+import crypto from "node:crypto"
 import { getGscToken, clearGscToken } from "./store"
 
 const GSC_API = "https://searchconsole.googleapis.com/webmasters/v3"
@@ -53,14 +61,114 @@ interface CachedSnapshot {
 const cache = new Map<string, CachedSnapshot>()
 const CACHE_TTL = 15 * 60 * 1000
 
-export function gscConfigured(): boolean {
+export function oauthConfigured(): boolean {
   return Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET)
+}
+
+// ---------- service account (JWT bearer) support ----------
+
+export interface ServiceAccount {
+  client_email: string
+  private_key: string
+}
+
+let saCache: ServiceAccount | null | undefined
+
+/** Parse GSC_SERVICE_ACCOUNT_B64 (base64 of the GCP key JSON). Null when absent/invalid. */
+export function serviceAccount(): ServiceAccount | null {
+  if (saCache !== undefined) return saCache
+  const b64 = process.env.GSC_SERVICE_ACCOUNT_B64
+  if (!b64) {
+    saCache = null
+    return null
+  }
+  try {
+    const json = JSON.parse(Buffer.from(b64, "base64").toString("utf-8")) as {
+      client_email?: string
+      private_key?: string
+    }
+    saCache =
+      json.client_email && json.private_key
+        ? { client_email: json.client_email, private_key: json.private_key }
+        : null
+  } catch {
+    saCache = null
+  }
+  return saCache
+}
+
+/** Build an RS256 JWT for the Google token endpoint (exported for tests). */
+export function buildJwt(
+  sa: ServiceAccount,
+  scope: string,
+  aud: string,
+  iat: number,
+  exp: number
+): string {
+  const header = { alg: "RS256", typ: "JWT" }
+  const claims = { iss: sa.client_email, scope, aud, iat, exp }
+  const unsigned = `${Buffer.from(JSON.stringify(header)).toString("base64url")}.${Buffer.from(
+    JSON.stringify(claims)
+  ).toString("base64url")}`
+  const sig = crypto.createSign("RSA-SHA256").update(unsigned).sign(sa.private_key, "base64url")
+  return `${unsigned}.${sig}`
+}
+
+let saToken: { token: string; exp: number } | null = null
+
+async function saAccessToken(): Promise<
+  { ok: true; token: string } | { ok: false; state: GscState }
+> {
+  const sa = serviceAccount()
+  if (!sa) return { ok: false, state: { status: "not_configured" } }
+  const now = Math.floor(Date.now() / 1000)
+  if (saToken && saToken.exp - 60 > now) return { ok: true, token: saToken.token }
+  const jwt = buildJwt(sa, GSC_SCOPE, TOKEN_ENDPOINT, now, now + 3600)
+  try {
+    const res = await fetch(TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: jwt,
+      }),
+    })
+    const json = (await res.json()) as {
+      access_token?: string
+      expires_in?: number
+      error_description?: string
+    }
+    if (!res.ok || !json.access_token) {
+      return {
+        ok: false,
+        state: {
+          status: "error",
+          reason: json.error_description ?? `Google token endpoint HTTP ${res.status}`,
+        },
+      }
+    }
+    saToken = { token: json.access_token, exp: now + (json.expires_in ?? 3600) }
+    return { ok: true, token: saToken.token }
+  } catch {
+    return {
+      ok: false,
+      state: { status: "error", reason: "network error contacting Google (service account)" },
+    }
+  }
+}
+
+export function gscConfigured(): boolean {
+  return oauthConfigured() || Boolean(serviceAccount())
 }
 
 export async function getAccessToken(): Promise<
   { ok: true; token: string } | { ok: false; state: GscState }
 > {
   if (!gscConfigured()) return { ok: false, state: { status: "not_configured" } }
+
+  // service-account path — no Supabase dependency, token minted per instance
+  if (serviceAccount()) return saAccessToken()
+
   const rec = await getGscToken()
   if (!rec?.refresh_token) return { ok: false, state: { status: "not_connected" } }
 
@@ -174,7 +282,18 @@ export async function fetchSnapshot(origin: string, force = false): Promise<GscS
   if (!sitesRes.ok) return { status: "error", reason: sitesRes.reason }
   const siteEntries =
     ((sitesRes.json as { siteEntry?: { siteUrl: string; permissionLevel: string }[] }).siteEntry ?? [])
-  if (siteEntries.length === 0) return { status: "not_connected" }
+  if (siteEntries.length === 0) {
+    const sa = serviceAccount()
+    if (sa) {
+      return {
+        status: "error",
+        reason:
+          `Google accepted the service account (${sa.client_email}) but it has no Search Console properties. ` +
+          `Fix: GSC → Settings → Users and permissions → Add user → paste this email with Owner permission, then refresh.`,
+      }
+    }
+    return { status: "not_connected" }
+  }
 
   const prop = pickProperty(siteEntries, origin)
   if (!prop) return { status: "not_connected" }
