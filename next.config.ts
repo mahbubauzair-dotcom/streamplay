@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
     "/movies/**/*": ["./data/zeo/zeo.db"],
     "/webseries/**/*": ["./data/zeo/zeo.db"],
     "/live-tv/**/*": ["./data/channels.json", "./data/meta.json"],
+    "/browse/**/*": ["./data/channels.json", "./data/meta.json"],
     "/sitemap.xml": ["./data/zeo/zeo.db", "./data/channels.json", "./data/meta.json"],
   },
   typescript: {

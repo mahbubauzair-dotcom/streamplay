@@ -12,6 +12,7 @@ const NAV = [
   { href: "/movies/", label: "Movies" },
   { href: "/webseries/", label: "Webseries" },
   { href: "/live-tv/", label: "Live TV" },
+  { href: "/browse/", label: "Browse" },
 ] as const;
 
 export function PublicShell({ children }: { children: ReactNode }) {

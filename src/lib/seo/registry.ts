@@ -423,6 +423,20 @@ export function buildRegistry(): SeoRegistry {
       sourceFields: ["approved-copy", "channels-catalog"],
       warnings: [],
     },
+    {
+      kind: "landing",
+      slug: null,
+      url: "/browse/",
+      canonical: absoluteUrl("/browse/"),
+      title: "Browse All Free Live TV Channels A–Z | StreamPlay",
+      description:
+        "Browse every verified free live TV channel on StreamPlay in one A–Z directory. Open any channel profile for details or jump straight into the app to start watching.",
+      h1: "Browse All Channels",
+      ogImage: absoluteUrl("/brand/og.jpg"),
+      indexable: true,
+      sourceFields: ["approved-copy", "channels-catalog"],
+      warnings: [],
+    },
   ];
 
   const reg: SeoRegistry = {

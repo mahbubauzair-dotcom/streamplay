@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
  * /api, /_next and static assets are NOT matched, so existing clients,
  * cron jobs and player flows are unaffected.
  */
-const PUBLIC_SEGMENTS = "movies|webseries|live-tv";
+const PUBLIC_SEGMENTS = "movies|webseries|live-tv|browse";
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -37,5 +37,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/movies/:path*", "/webseries/:path*", "/live-tv/:path*"],
+  matcher: ["/movies/:path*", "/webseries/:path*", "/live-tv/:path*", "/browse/:path*"],
 };
