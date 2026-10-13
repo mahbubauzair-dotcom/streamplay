@@ -45,9 +45,27 @@ export function selfOrigin(req: NextRequest): string | null {
       return null
     }
   }
+  // normalize a bind-address host (0.0.0.0 / [::]) to localhost so local
+  // self-scans work; production never resolves this way (custom domain host)
+  try {
+    const u = new URL(origin)
+    if (u.hostname === "0.0.0.0" || u.hostname === "[::]" || u.hostname === "::") {
+      origin = `${u.protocol}//localhost${u.port ? `:${u.port}` : ""}`
+    }
+  } catch {
+    return null
+  }
   if (origin.includes("localhost") || origin.includes("127.0.0.1")) {
     // dev self-scan: only acceptable when the request itself is local
-    const reqOrigin = new URL(req.url).origin
+    let reqOrigin = new URL(req.url).origin
+    try {
+      const ru = new URL(reqOrigin)
+      if (ru.hostname === "0.0.0.0" || ru.hostname === "[::]" || ru.hostname === "::") {
+        reqOrigin = `${ru.protocol}//localhost${ru.port ? `:${ru.port}` : ""}`
+      }
+    } catch {
+      /* keep raw */
+    }
     if (reqOrigin !== origin) return null
   }
   return origin

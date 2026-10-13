@@ -185,7 +185,7 @@ export function ViewSeo() {
   const [scanning, setScanning] = useState(false)
   const [lastScan, setLastScan] = useState<ScanResponse | null>(null)
   const [persisted, setPersisted] = useState<boolean | null>(null)
-  const [history, setHistory] = useState<Scan[] | null>(null)
+  const [scanHistory, setScanHistory] = useState<Scan[] | null>(null)
   const [storeUnavailable, setStoreUnavailable] = useState<string | null>(null)
 
   const [psi, setPsi] = useState<PsiData | null>(null)
@@ -224,7 +224,7 @@ export function ViewSeo() {
     if (gsc === "ok") toast.success("Google Search Console connected")
     else if (gsc === "denied") toast.error("Google consent was dismissed — connection not made")
     else if (gsc === "error") toast.error(`GSC connection failed: ${sp.get("reason") ?? "unknown"}`)
-    history.replaceState(null, "", `${window.location.pathname}#/admin/seo`)
+    window.history.replaceState(null, "", `${window.location.pathname}#/admin/seo`)
     window.dispatchEvent(new HashChangeEvent("hashchange"))
   }, [])
 
@@ -234,12 +234,11 @@ export function ViewSeo() {
       if (res.status === 401) return handle401()
       const data = (await res.json()) as { available?: boolean; reason?: string; scans?: Scan[] }
       if (data.available === false) setStoreUnavailable(data.reason ?? "storage unavailable")
-      setHistory(data.scans ?? [])
+      setScanHistory(data.scans ?? [])
     } catch {
-      setHistory([])
+      setScanHistory([])
       toast.error("Could not load scan history")
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const loadGsc = useCallback(
@@ -257,7 +256,6 @@ export function ViewSeo() {
         setGscBusy(false)
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
 
@@ -275,7 +273,6 @@ export function ViewSeo() {
     // deep-link from scan panel
     const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "")
     if (params.get("gsc")) return
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed, token])
 
   const runAudit = async () => {
@@ -383,7 +380,7 @@ export function ViewSeo() {
     toast.success(`Exported ${issues.length} issues to CSV`)
   }
 
-  const prevScan = history?.[1]
+  const prevScan = scanHistory?.[1]
   const counts = lastScan?.result.counts ?? { high: 0, medium: 0, low: 0 }
   const prevCounts = prevScan?.counts
   const issues = (lastScan?.result.issues ?? []).filter((i) => severityFilter === "all" || i.severity === severityFilter)
@@ -485,14 +482,14 @@ export function ViewSeo() {
       </div>
 
       {storeUnavailable && (
-        <Note tone="warn" icon={Info}>
+        <Note tone="warn" icon={<Info className="h-4 w-4 flex-none" />}>
           Scan storage unavailable: {storeUnavailable}. Audits still run and display, but history/comparison is disabled. Run{" "}
           <code className="font-mono text-[11px]">supabase/schema-seo.sql</code> in the Supabase SQL Editor to enable
           storage.
         </Note>
       )}
       {lastScan && persisted === false && (
-        <Note tone="warn" icon={Info}>
+        <Note tone="warn" icon={<Info className="h-4 w-4 flex-none" />}>
           {lastScan.persistenceHint ?? "This scan was not persisted."}
         </Note>
       )}
@@ -618,11 +615,11 @@ export function ViewSeo() {
       {/* scan history */}
       <div className="mb-6">
         <h2 className="mb-3 text-lg font-bold">Scan history</h2>
-        {!history ? (
+        {!scanHistory ? (
           <Card>
             <p className="py-4 text-center text-sm text-white/50">Loading…</p>
           </Card>
-        ) : history.length === 0 ? (
+        ) : scanHistory.length === 0 ? (
           <Card>
             <p className="py-4 text-center text-sm text-white/50">
               No stored scans yet{persisted === false ? " (enable scan storage to keep history)" : ""}.
@@ -642,13 +639,13 @@ export function ViewSeo() {
                 </tr>
               </thead>
               <tbody>
-                {history.map((s, idx) => (
+                {scanHistory.map((s, idx) => (
                   <tr key={s.id} className="border-b border-white/5 last:border-0">
                     <td className="px-4 py-2.5 text-white/80">{fmtTime(s.started_at)}</td>
                     <td className="px-4 py-2.5">{s.pages_crawled}{s.truncated ? "+" : ""}</td>
-                    <td className="px-4 py-2.5">{cmpCell(s.counts?.high, idx > 0 ? history[idx - 1]?.counts?.high : undefined)}</td>
-                    <td className="px-4 py-2.5">{cmpCell(s.counts?.medium, idx > 0 ? history[idx - 1]?.counts?.medium : undefined)}</td>
-                    <td className="px-4 py-2.5">{cmpCell(s.counts?.low, idx > 0 ? history[idx - 1]?.counts?.low : undefined)}</td>
+                    <td className="px-4 py-2.5">{cmpCell(s.counts?.high, idx > 0 ? scanHistory[idx - 1]?.counts?.high : undefined)}</td>
+                    <td className="px-4 py-2.5">{cmpCell(s.counts?.medium, idx > 0 ? scanHistory[idx - 1]?.counts?.medium : undefined)}</td>
+                    <td className="px-4 py-2.5">{cmpCell(s.counts?.low, idx > 0 ? scanHistory[idx - 1]?.counts?.low : undefined)}</td>
                     <td className="px-4 py-2.5 text-white/60">{(s.duration_ms / 1000).toFixed(1)}s</td>
                   </tr>
                 ))}
@@ -694,7 +691,7 @@ export function ViewSeo() {
           {psiBusy && <p className="py-4 text-center text-sm text-white/50">Running Lighthouse on Google's servers…</p>}
           {!psiBusy && !psi && <p className="py-4 text-center text-sm text-white/50">Pick a page and run an analysis — results include all four Lighthouse scores, Core Web Vitals (when field data exists) and top recommendations.</p>}
           {!psiBusy && psi && !psi.available && (
-            <Note tone="warn" icon={AlertTriangle}>
+            <Note tone="warn" icon={<AlertTriangle className="h-4 w-4 flex-none" />}>
               PageSpeed unavailable: {psi.reason}
             </Note>
           )}
@@ -799,7 +796,7 @@ export function ViewSeo() {
           )}
 
           {!gscBusy && gscState?.status === "error" && (
-            <Note tone="warn" icon={AlertTriangle}>
+            <Note tone="warn" icon={<AlertTriangle className="h-4 w-4 flex-none" />}>
               Search Console error: {gscState.reason}
             </Note>
           )}
@@ -818,7 +815,7 @@ export function ViewSeo() {
                   <StatCard label="Avg. position" value={gscSnapshot.totals.position.toFixed(1)} />
                 </div>
               ) : (
-                <Note tone="info" icon={Info}>
+                <Note tone="info" icon={<Info className="h-4 w-4 flex-none" />}>
                   {gscSnapshot.zeroNote ?? "No search-analytics rows returned by Google for this period."}
                 </Note>
               )}

@@ -62,6 +62,12 @@ export function isPrivateHost(hostname: string): boolean {
 /**
  * Validate that `url` may be fetched as part of a self-origin scan.
  * `origin` is the scan origin (e.g. "https://stream.playbeatdigital.store").
+ *
+ * The scan origin's own host is always acceptable (it IS the target site —
+ * this keeps local dev self-scans on localhost working). Any host OTHER than
+ * the origin host is unreachable here anyway (cross-origin is rejected), but
+ * we still run the private-host check as defense-in-depth against logic
+ * changes, and we keep scheme/credentials/redirect-hop validation strict.
  */
 export function checkSameOriginUrl(url: string, origin: string): UrlCheck {
   let u: URL
@@ -80,11 +86,9 @@ export function checkSameOriginUrl(url: string, origin: string): UrlCheck {
     return { ok: false, reason: `scheme ${u.protocol} not allowed` }
   }
   if (u.username || u.password) return { ok: false, reason: "credentials in url not allowed" }
-  if (isPrivateHost(u.hostname)) return { ok: false, reason: `private host blocked: ${u.hostname}` }
+  const sameHost = u.hostname.toLowerCase().replace(/\.$/, "") === o.hostname.toLowerCase().replace(/\.$/, "")
   if (u.origin !== o.origin) return { ok: false, reason: "cross-origin" }
-  if (u.port && u.port !== "80" && u.port !== "443") {
-    return { ok: false, reason: `non-standard port blocked: ${u.port}` }
-  }
+  if (!sameHost && isPrivateHost(u.hostname)) return { ok: false, reason: `private host blocked: ${u.hostname}` }
   return { ok: true }
 }
 

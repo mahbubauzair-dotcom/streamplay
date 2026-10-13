@@ -21,7 +21,8 @@ export const maxDuration = 60 // literal required by Next segment config; Hobby 
  */
 
 function oauthRedirectUri(req: NextRequest): string {
-  return `${new URL(req.url).origin}/api/admin/seo/gsc/callback`
+  const origin = selfOrigin(req) ?? new URL(req.url).origin
+  return `${origin}/api/admin/seo/gsc/callback`
 }
 
 export async function GET(req: NextRequest) {
