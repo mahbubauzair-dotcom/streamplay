@@ -158,3 +158,26 @@ Work Log:
 Stage Summary:
 - Verification file LIVE at https://stream.playbeatdigital.store/google0219847aa23e5a49.html (commit 7448fbb, deploy READY).
 - SEO public-routes work intact on feat/seo-friendly-routes (becdd22 WIP: registry/audit/jsonld/pages/middleware/canonical+H1 fixes), tests pending before its preview deploy.
+
+---
+Task ID: 17
+Agent: main (Super Z)
+Task: SEO-friendly public routes (owner spec): /movies /webseries /live-tv /browse + details, hash-compat, sitemap eligibility, tests, preview deploy
+
+Work Log:
+- Inspected router/components/data layers first (per spec): hash SPA at / with parseHash routes (home/browse/watch/favorites/movies/series/movie/show/admin/seo); Live TV has NO dedicated route (navbar scrolls to #sp-livetv; #/browse = channel discovery; #/watch/:id = player); favorites = localStorage-only (private); two data planes (channels.json via fs, zeo.db via better-sqlite3)
+- Rebuilt feat/seo-friendly-routes on current main (old WIP becdd22 carried 58MB zeo.db, logs, moved GSC file): restored WIP source only, backup kept on tmp-seo-wip
+- Implemented /browse/ public route: registry landing #5 + A-Z server-rendered directory of ALL eligible verified channels + middleware matcher + shell nav + data tracing
+- Registry honesty fixes: same-brand/different-country channels disambiguated with verified ISO country code in titles (9 collision groups), irreducible collisions dropped; artwork routed through /api/logo-proxy (same-origin https, allowlist) — kills http:// mixed content and third-party host exposure; long-name titles no longer truncated mid-identity (slice 160 guard)
+- bun crash in better-sqlite3 (NAPI fatal, sandbox-only; prod = Node) → tests/bun-preload.ts shims better-sqlite3→bun:sqlite (pragma keyword difference handled) + server-only stub; bunfig.toml [test] preload
+- Fixed registry.ts TS parse issue (as-cast + .map chain) that also broke bun's parser
+- Canonical (Fix 1): Next strips trailing slash from bare-origin canonical in metadata → root canonical now rendered as explicit <link> in SPA page.tsx ("/" document only) — layout-level link caused DUPLICATE canonicals on public pages (caught by verification)
+- Routing policy final state: middleware DELETED; skipTrailingSlashRedirect: true; BOTH /movies and /movies/ serve 200 natively; canonical tags + sitemap consolidate to slash form. Proven impossible otherwise: Next slash-normalizes ALL redirect destinations (config + middleware) when trailingSlash:false → loops (verified empirically, incl. EADDRINUSE stale-server trap that faked results twice — kill by ss PID, not pkill)
+- Tests: 37 new in tests/routes-seo.test.ts (hash regression all 10 shapes, shell wiring, favorites store, admin gate, registry honesty/uniqueness/eligibility, sitemap policy, JSON-LD safety, canonical+H1 pins); suite 57/57
+- scripts/verify_routes.sh: 58/58 against local prod build (status codes, single canonical per page, 1 H1 on home, invalid slugs → 404, /favorites path → 404, sitemap 7,948 URLs public-only, robots+GSC file intact, admin APIs 401-gated, catalog/zeo APIs healthy)
+- Browser regression (agent-browser): #/browse UI, #/watch player+data+relay manifest 200 (rewritten HLS), favorites seed/grid, #/movies #/series, #/admin/* gates, navbar public links + back/forward. Decode stalls readyState 0 = sandbox network (logos 502/imgur 429 same env); re-verify decode on preview/prod
+- docs/route-mapping.md: full route map, metadata policy, indexing policy, regression evidence
+
+Stage Summary:
+- Branch feat/seo-friendly-routes @ d9e4052 (+ route-mapping/worklog commit): all owner requirements implemented and locally verified; PREVIEW DEPLOY ONLY next, production awaits explicit owner approval
+- Landings: / /movies/ /webseries/ /live-tv/ /browse/ (static ISR 1h); details SSR; sitemap ISR 1h
