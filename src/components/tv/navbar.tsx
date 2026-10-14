@@ -9,18 +9,21 @@
  * #/browse, #/movies, #/series, #/favorites) all keep working.
  */
 import { useEffect, useState } from "react"
-import { Bell, Clapperboard, Heart, House, ListVideo, Menu, MonitorPlay, MonitorSmartphone, Radio, Search, Shuffle, X } from "lucide-react"
+import { Bell, CircleUserRound, Clapperboard, Heart, House, ListVideo, LogIn, LogOut, Menu, MonitorPlay, MonitorSmartphone, Radio, Search, Shuffle, X } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { navigate, useHashRoute } from "@/lib/router"
 import { useStreamPlay } from "@/lib/store"
 import { InstallButton } from "@/components/tv/install-button"
 import { openInfo } from "@/components/tv/info-dialogs"
+import { useAuth, openAuthDialog } from "@/lib/auth/use-auth"
 
 export function Navbar() {
   const route = useHashRoute()
   const setSearchOpen = useStreamPlay((s) => s.setSearchOpen)
   const favCount = useStreamPlay((s) => s.favs.length)
   const [menuOpen, setMenuOpen] = useState(false)
+  const { user, signOut } = useAuth()
 
   useEffect(() => {
     const onResize = () => {
@@ -152,6 +155,37 @@ export function Navbar() {
           </button>
           {/* Shared PWA install control — same handler as the footer */}
           <InstallButton variant="header" />
+          {/* free account: avatar + menu when signed in, sign-in pill otherwise */}
+          {user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Account menu"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#E5093A] to-[#C20442] text-xs font-bold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {(user.email?.[0] ?? user.phone?.[0] ?? "A").toUpperCase()}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 border-white/10 bg-[#1b1d27] text-white">
+                <DropdownMenuLabel className="truncate text-xs font-normal text-white/60">
+                  {user.email ?? user.phone ?? "Signed in"}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="bg-white/10" />
+                <DropdownMenuItem
+                  onClick={() => void signOut()}
+                  className="gap-2 text-white/85 focus:bg-white/10 focus:text-white"
+                >
+                  <LogOut className="h-4 w-4" /> Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <button
+              onClick={() => openAuthDialog("signin")}
+              className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E5093A] to-[#C20442] px-3.5 text-xs font-semibold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign in</span>
+            </button>
+          )}
           <button
             onClick={surprise}
             className="hidden h-9 w-9 items-center justify-center rounded-full text-[#e9edf5] transition-all hover:rotate-12 hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring lg:flex"
@@ -187,6 +221,24 @@ export function Navbar() {
           <MobileLink icon={MonitorPlay} label="Webseries" active={activeName === "series"} href="/webseries/" />
           <MobileLink icon={Heart} label="My List" badge={favCount > 0 ? favCount : undefined} active={activeName === "mylist"} onClick={() => { setMenuOpen(false); navigate("#/favorites") }} />
           <MobileLink icon={MonitorSmartphone} label="Devices" onClick={() => { setMenuOpen(false); openInfo("devices") }} />
+          {user ? (
+            <button
+              onClick={() => { setMenuOpen(false); void signOut() }}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm text-[#d3d7e0] transition-colors hover:bg-white/5 hover:text-white"
+            >
+              <CircleUserRound className="h-4 w-4 text-[#ff567a]" />
+              <span className="min-w-0 flex-1 truncate">{user.email ?? user.phone ?? "Account"}</span>
+              <LogOut className="h-4 w-4 flex-none text-white/50" />
+              <span className="sr-only">Sign out</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => { setMenuOpen(false); openAuthDialog("signin") }}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E5093A] to-[#C20442] px-4 py-3 text-sm font-semibold text-white"
+            >
+              <LogIn className="h-4 w-4" /> Sign in — it&apos;s free
+            </button>
+          )}
           <div className="mt-2 border-t border-white/10 pt-3 pb-1">
             <InstallButton variant="footer" />
           </div>

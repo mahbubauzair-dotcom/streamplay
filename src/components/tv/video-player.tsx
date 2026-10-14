@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { buildAttempts, proxiedUrl, type PlayAttempt } from "@/lib/visuals"
+import { LoginReminder } from "@/components/auth/login-reminder"
 import type { ChannelFull, Source } from "@/lib/types"
 
 type Status = "connecting" | "playing" | "paused" | "buffering" | "error"
@@ -36,6 +37,24 @@ interface Ripple {
   id: number
   side: "left" | "right"
   label: string
+}
+
+/** Ordinary-language message for a failed HTTP status from the relay. */
+function messageForStatus(code?: number): string | null {
+  if (code === 451) return "This channel is not available in your region."
+  if (code === 404) return "This channel's stream appears to be offline right now."
+  if (code === 429)
+    return "All viewing connections are busy at the moment — please try again in a minute."
+  return null
+}
+
+function formatClock(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00"
+  const s = Math.floor(sec % 60)
+  const m = Math.floor((sec / 60) % 60)
+  const h = Math.floor(sec / 3600)
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m)
+  return `${h > 0 ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`
 }
 
 interface VideoPlayerProps {
@@ -57,6 +76,12 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
   const lastTap = useRef<{ t: number; x: number } | null>(null)
   const touchStart = useRef<{ x: number; y: number; t: number } | null>(null)
   const [rippleState, setRippleState] = useState<Ripple[]>([])
+  // position preservation across recoverable failures (VOD-like sources)
+  const resumePos = useRef(0)
+  // seek/progress state for the scrub bar (DVR window or VOD duration)
+  const [seek, setSeek] = useState({ start: 0, end: 0, current: 0, buffered: 0, finite: false })
+  // ordinary-language reason for the last failure (from the relay's status code)
+  const [failMsg, setFailMsg] = useState<string | null>(null)
 
   const attempts = useMemo(
     () => buildAttempts(channel.sources as Source[]),
@@ -87,6 +112,9 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
 
   const nextAttempt = useCallback(() => {
     clearWatchdog()
+    // remember where a finite (VOD-like) stream was, so the next attempt can resume
+    const v = videoRef.current
+    if (v?.duration && Number.isFinite(v.duration)) resumePos.current = v.currentTime
     setAttemptIdx((i) => {
       if (i + 1 >= attempts.length) {
         setStatus("error")
@@ -124,6 +152,10 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
       const url = src.proxied ? proxiedUrl(channel.id, src.url) : src.url
       hlsRef.current?.destroy()
       hlsRef.current = null
+      // tear down any native source from a previous attempt so no stale media
+      // request survives the switch (prevents overlapping playback sessions)
+      video.removeAttribute("src")
+      video.load()
 
       const HlsCtor = (await import("hls.js")).default
       const canNative = video.canPlayType("application/vnd.apple.mpegurl")
@@ -147,7 +179,15 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
 
         hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
           setLevels(hls.levels ?? [])
-          setIsLive(true)
+          setIsLive(!(video.duration && Number.isFinite(video.duration)))
+          // resume a VOD-like stream at its pre-failure position
+          if (resumePos.current > 5 && video.duration && Number.isFinite(video.duration)) {
+            try {
+              video.currentTime = resumePos.current
+            } catch {
+              /* seek before metadata — harmless */
+            }
+          }
           video.play().catch(() => {
             video.muted = true
             setMuted(true)
@@ -166,6 +206,10 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
             hls.recoverMediaError()
             return
           }
+          // surface an ordinary-language reason when the relay told us why
+          const code = data.response?.code
+          const msg = messageForStatus(code)
+          if (msg) setFailMsg(msg)
           nextAttempt()
         })
       } else if (canNative || /\.(mp4|webm|ogg)(\?|$)/i.test(src.url)) {
@@ -188,6 +232,8 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
   // when navigating between watch pages, so stale state must be reset)
   useEffect(() => {
     autoRetried.current = false
+    resumePos.current = 0
+    setFailMsg(null)
     setAttemptIdx(0)
     setStatus("connecting")
     return () => {
@@ -225,6 +271,28 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
       setMuted(video.muted)
       setVolume(video.volume)
     }
+    const onTime = () => {
+      const s = video.seekable
+      let start = 0
+      let end = 0
+      if (s.length) {
+        start = s.start(0)
+        end = s.end(s.length - 1)
+      }
+      let buffered = 0
+      try {
+        if (video.buffered.length) buffered = video.buffered.end(video.buffered.length - 1)
+      } catch {
+        /* ranges unavailable */
+      }
+      setSeek({
+        start,
+        end,
+        current: video.currentTime,
+        buffered,
+        finite: Boolean(video.duration && Number.isFinite(video.duration)),
+      })
+    }
     const onErr = () => {
       if (video.src) nextAttempt()
     }
@@ -234,6 +302,8 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
     video.addEventListener("pause", onPause)
     video.addEventListener("play", onPlay)
     video.addEventListener("volumechange", onVol)
+    video.addEventListener("timeupdate", onTime)
+    video.addEventListener("progress", onTime)
     video.addEventListener("error", onErr)
     return () => {
       video.removeEventListener("playing", onPlaying)
@@ -242,6 +312,8 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
       video.removeEventListener("pause", onPause)
       video.removeEventListener("play", onPlay)
       video.removeEventListener("volumechange", onVol)
+      video.removeEventListener("timeupdate", onTime)
+      video.removeEventListener("progress", onTime)
       video.removeEventListener("error", onErr)
     }
   }, [nextAttempt, clearWatchdog])
@@ -344,6 +416,7 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
 
   const retry = () => {
     autoRetried.current = false // manual retry always runs the full chain
+    setFailMsg(null)
     setStatus("connecting")
     setAttemptIdx(0)
   }
@@ -452,6 +525,9 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
         onTouchEnd={onTouchEnd}
       />
 
+      {/* login reminder after continuous playback (free accounts) */}
+      <LoginReminder videoRef={videoRef} />
+
       {/* double-tap ripple feedback */}
       {rippleState.map((r) => (
         <div
@@ -511,9 +587,8 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
           <div>
             <p className="text-lg font-semibold">Signal lost</p>
             <p className="mt-1 max-w-md text-xs leading-relaxed text-white/60">
-              Every available source for this channel failed to respond. The
-              stream may be offline, geo-restricted for your region, or the
-              origin is temporarily down.
+              {failMsg ??
+                "Every available source for this channel failed to respond. The stream may be offline, geo-restricted for your region, or the origin is temporarily down."}
             </p>
           </div>
           <div className="flex gap-3">
@@ -544,6 +619,42 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
           showControls || status !== "playing" ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
         )}
       >
+        {/* scrub bar: VOD duration or a DVR window big enough to seek */}
+        {(seek.finite || seek.end - seek.start > 20) && status !== "error" && (
+          <div className="relative mb-2 h-4 w-full">
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/20">
+              <div
+                className="absolute inset-y-0 left-0 bg-white/30"
+                style={{
+                  width: `${Math.min(100, Math.max(0, ((seek.buffered - seek.start) / Math.max(1, seek.end - seek.start)) * 100))}%`,
+                }}
+              />
+              <div
+                className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#FF4D6D] to-[#C20442]"
+                style={{
+                  width: `${Math.min(100, Math.max(0, ((seek.current - seek.start) / Math.max(1, seek.end - seek.start)) * 100))}%`,
+                }}
+              />
+            </div>
+            <input
+              type="range"
+              min={seek.finite ? 0 : seek.start}
+              max={seek.finite ? Math.max(1, seek.end) : Math.max(seek.start + 1, seek.end - 1)}
+              step={0.5}
+              value={Math.min(Math.max(seek.current, seek.finite ? 0 : seek.start), seek.finite ? seek.end || 1 : seek.end - 1)}
+              onChange={(e) => {
+                const video = videoRef.current
+                if (!video) return
+                video.currentTime = Number(e.target.value)
+                setSeek((s) => ({ ...s, current: Number(e.target.value) }))
+                pokeControls()
+              }}
+              aria-label="Seek"
+              className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-md"
+            />
+          </div>
+        )}
+
         <div className="flex items-center gap-2 md:gap-3">
           <button
             onClick={togglePlay}
@@ -579,6 +690,14 @@ export function VideoPlayer({ channel, onDismiss }: VideoPlayerProps) {
           {isLive && (
             <span className="ml-1 hidden items-center gap-1.5 font-mono text-[10px] font-semibold tracking-widest text-red-400 sm:flex">
               <Radio className="h-3.5 w-3.5" /> LIVE
+            </span>
+          )}
+
+          {/* playback time: full clock for VOD-like streams, DVR position for live */}
+          {(seek.finite || seek.end - seek.start > 20) && (
+            <span className="ml-1 flex-none font-mono text-[11px] tabular-nums text-white/80">
+              {formatClock(seek.current)}
+              {seek.finite ? <span className="text-white/40"> / {formatClock(seek.end)}</span> : null}
             </span>
           )}
 

@@ -16,6 +16,7 @@ import { ViewAdmin } from "@/components/views/view-admin"
 import { ViewIptv } from "@/components/views/view-iptv"
 import { ViewSeo } from "@/components/views/view-seo"
 import { InfoDialogHost } from "@/components/tv/info-dialogs"
+import { AuthDialogHost } from "@/components/auth/auth-dialog"
 import { BottomNav } from "@/components/tv/bottom-nav"
 import { fetchMeta } from "@/lib/api"
 import { useHashRoute } from "@/lib/router"
@@ -96,6 +97,7 @@ export function AppShell({ initialRoute }: { initialRoute?: Route }) {
       <Footer />
       <SearchPalette />
       <InfoDialogHost />
+      <AuthDialogHost />
       <BottomNav />
       {/* spacer so the fixed mobile bottom bar never covers the footer */}
       <div aria-hidden className="h-[64px] md:hidden" />

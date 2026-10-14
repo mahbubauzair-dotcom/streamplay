@@ -1,6 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import type Hls from "hls.js"
+import type { ErrorData, Level } from "hls.js"
 import {
   AlertTriangle,
   Gauge,
@@ -21,13 +23,26 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { LoginReminder } from "@/components/auth/login-reminder"
 
 type Status = "connecting" | "playing" | "paused" | "buffering" | "error"
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+/** bounded automatic retries after a fatal error (manual retry resets the bound) */
+const MAX_AUTO_RETRIES = 1
+
+/** Ordinary-language message for a failed HTTP status from the relay. */
+function messageForStatus(code?: number): string | null {
+  if (code === 451) return "This video is not available in your region."
+  if (code === 404) return "This video's source appears to be offline right now."
+  if (code === 429) return "All viewing connections are busy at the moment — please try again shortly."
+  return null
+}
 
 export function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00"
@@ -64,9 +79,14 @@ export function VodPlayer({
 }: VodPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
+  const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const resumedRef = useRef(false)
   const progressRef = useRef({ pos: 0, dur: 0 })
+  // bounded auto-retry + position preservation across recoverable failures
+  const autoRetries = useRef(0)
+  const resumePos = useRef(0)
+  const failMsgRef = useRef<string | null>(null)
   // keep latest callbacks in refs so their changing identity (inline arrows in
   // parents) can never retrigger effects or create update loops
   const onProgressRef = useRef(onProgress)
@@ -88,6 +108,10 @@ export function VodPlayer({
   const [showControls, setShowControls] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [failMsg, setFailMsg] = useState<string | null>(null)
+  const [levels, setLevels] = useState<Level[]>([])
+  const [currentLevel, setCurrentLevel] = useState(-1)
+  const [autoLevel, setAutoLevel] = useState(true)
 
   // ----- progress reporting -----
   const flushProgress = useCallback(() => {
@@ -104,26 +128,99 @@ export function VodPlayer({
       clearInterval(t)
       flushProgress()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [src])
+
+  /** one bounded automatic retry, then a hard stop */
+  const handleFatal = () => {
+    const video = videoRef.current
+    if (video?.duration && Number.isFinite(video.duration)) resumePos.current = video.currentTime
+    if (autoRetries.current < MAX_AUTO_RETRIES) {
+      autoRetries.current += 1
+      setStatus("connecting")
+      setAttempt((a) => a + 1)
+    } else {
+      setFailMsg(failMsgRef.current)
+      setStatus("error")
+    }
+  }
 
   // ----- source loading -----
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
+    let disposed = false
+    const teardown = () => {
+      disposed = true
+      if (hlsRef.current) {
+        hlsRef.current.destroy()
+        hlsRef.current = null
+      }
+      video.removeAttribute("src")
+      video.load()
+    }
     setStatus("connecting")
     setCurrentTime(0)
     setDuration(0)
     setBufferedEnd(0)
+    setLevels([])
+    setCurrentLevel(-1)
+    setAutoLevel(true)
     resumedRef.current = false
-    video.src = src
-    video.playbackRate = rate
-    video.play().catch(() => setStatus("paused"))
-    return () => {
-      video.removeAttribute("src")
-      video.load()
+
+    const loadNative = () => {
+      video.src = src
+      video.playbackRate = rate
+      video.play().catch(() => setStatus("paused"))
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    if (/\.m3u8?(\?|$)/i.test(src)) {
+      void (async () => {
+        const HlsCtor = (await import("hls.js")).default
+        if (disposed) return
+        if (HlsCtor.isSupported()) {
+          const hls = new HlsCtor({
+            enableWorker: true,
+            backBufferLength: 60,
+            manifestLoadingTimeOut: 10_000,
+            manifestLoadingMaxRetry: 1,
+            fragLoadingMaxRetry: 4,
+          })
+          hlsRef.current = hls
+          hls.attachMedia(video)
+          hls.loadSource(src)
+          hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+            if (disposed) return
+            setLevels(hls.levels ?? [])
+            video.playbackRate = rate
+            video.play().catch(() => setStatus("paused"))
+          })
+          hls.on(HlsCtor.Events.LEVEL_SWITCHED, (_e, d) => {
+            setCurrentLevel(hls.autoLevelEnabled ? -1 : d.level)
+            setAutoLevel(hls.autoLevelEnabled)
+          })
+          hls.on(HlsCtor.Events.ERROR, (_e, data: ErrorData) => {
+            if (!data.fatal || disposed) return
+            if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR) {
+              hls.recoverMediaError()
+              return
+            }
+            const msg = messageForStatus(data.response?.code)
+            if (msg) failMsgRef.current = msg
+            handleFatal()
+          })
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          // Safari native HLS
+          loadNative()
+        } else {
+          setStatus("error")
+        }
+      })()
+    } else {
+      loadNative()
+    }
+
+    return teardown
   }, [src, attempt])
 
   // ----- video element events -----
@@ -133,10 +230,13 @@ export function VodPlayer({
 
     const onLoadedMetadata = () => {
       setDuration(video.duration || 0)
-      // resume once per source, only when a meaningful chunk remains
-      if (!resumedRef.current && startAt > 15 && video.duration - startAt > 45) {
-        video.currentTime = startAt
+      // resume once per source: explicit startAt (continue watching) wins,
+      // otherwise restore the pre-failure position after a recoverable retry
+      const pos = resumePos.current > 15 ? resumePos.current : startAt
+      if (!resumedRef.current && pos > 15 && video.duration - pos > 45) {
+        video.currentTime = pos
       }
+      resumePos.current = 0
       resumedRef.current = true
       video.play().catch(() => setStatus("paused"))
     }
@@ -169,7 +269,14 @@ export function VodPlayer({
       flushProgress()
       onEndedRef.current?.()
     }
-    const onErr = () => setStatus("error")
+    const onErr = () => {
+      if (autoRetries.current >= MAX_AUTO_RETRIES) {
+        setFailMsg(failMsgRef.current)
+        setStatus("error")
+        return
+      }
+      handleFatal()
+    }
 
     video.addEventListener("loadedmetadata", onLoadedMetadata)
     video.addEventListener("playing", onPlaying)
@@ -289,9 +396,22 @@ export function VodPlayer({
   }
 
   const retry = () => {
+    autoRetries.current = 0 // manual retry resets the bound
+    failMsgRef.current = null
+    setFailMsg(null)
     setStatus("connecting")
     setAttempt((a) => a + 1)
   }
+
+  const setLevel = (idx: number) => {
+    const hls = hlsRef.current
+    if (!hls) return
+    hls.currentLevel = idx
+    setAutoLevel(idx === -1)
+    setCurrentLevel(idx)
+  }
+
+  const levelLabel = (l: Level) => (l.height ? `${l.height}p` : `${Math.round((l.bitrate ?? 0) / 1000)} kbps`)
 
   const dur = duration || 0
   const playedPct = dur > 0 ? (currentTime / dur) * 100 : 0
@@ -319,6 +439,9 @@ export function VodPlayer({
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
       />
+
+      {/* login reminder after continuous playback (free accounts) */}
+      <LoginReminder videoRef={videoRef} />
 
       {/* top gradient + title */}
       <div
@@ -364,9 +487,8 @@ export function VodPlayer({
           <div>
             <p className="text-lg font-semibold">Playback failed</p>
             <p className="mt-1 max-w-md text-xs leading-relaxed text-white/60">
-              The video could not be loaded. The source may be offline, the format
-              may not be supported by this browser (e.g. HEVC in mkv), or both relay
-              lines may be at their connection limit.
+              {failMsg ??
+                "The video could not be loaded. The source may be offline or the format may not be supported by this browser."}
             </p>
           </div>
           <button
@@ -470,13 +592,46 @@ export function VodPlayer({
               </button>
             )}
 
+            {/* quality (adaptive renditions, HLS sources only) */}
+            {levels.length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="Quality"
+                  className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <Gauge className="h-4 w-4" />
+                  <span className="hidden font-mono sm:inline">
+                    {autoLevel ? "AUTO" : levels[currentLevel]?.height ? `${levels[currentLevel].height}p` : "AUTO"}
+                  </span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto elegant-scroll">
+                  <DropdownMenuLabel className="font-mono text-[10px] tracking-widest">QUALITY</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setLevel(-1)} className={cn(autoLevel && "bg-rose-500/20 text-rose-200")}>
+                    Auto
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {levels
+                    .map((l, i) => ({ l, i }))
+                    .sort((a, b) => (b.l.height ?? 0) - (a.l.height ?? 0))
+                    .map(({ l, i }) => (
+                      <DropdownMenuItem
+                        key={i}
+                        onClick={() => setLevel(i)}
+                        className={cn(!autoLevel && currentLevel === i && "bg-rose-500/20 text-rose-200")}
+                      >
+                        {levelLabel(l)}
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Playback speed"
-                className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+                className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-mono text-white/85 transition-colors hover:bg-white/10 hover:text-white"
               >
-                <Gauge className="h-4 w-4" />
-                <span className="hidden font-mono sm:inline">{rate}×</span>
+                {rate}×
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel className="font-mono text-[10px] tracking-widest">SPEED</DropdownMenuLabel>

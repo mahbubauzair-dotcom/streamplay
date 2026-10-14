@@ -1,41 +1,90 @@
 import { NextRequest, NextResponse } from "next/server"
 import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth"
 import { countChannelsByIdPrefix } from "@/lib/catalog"
-import { fetchAllXtreamAccounts, xtreamEnv } from "@/lib/xtream"
+import { describeSlots, getProviderConfig, type LineId } from "@/lib/provider/config"
+import {
+  snapshotEvents,
+  snapshotLine,
+  healthCheckInFlight,
+} from "@/lib/provider/pool"
+import { checkAllLines, getLastLineHealth, type LineAccountInfo } from "@/lib/provider/health"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
 export const maxDuration = 60
 
 /**
- * Operator endpoint behind /admin/iptv — live status of every PlayBeat IPTV
- * (Xtream) line in the pool plus how many line channels are in the catalog.
+ * Operator endpoint behind /admin/iptv — the seven-slot connection pool.
  *
- * Line credentials live ONLY in server env (XTREAM_HOST / XTREAM_LINES);
- * this endpoint reports status, never exposes them.
+ * SECURITY: line credentials live ONLY in server env
+ * (STREAMPLAY_PROVIDER_BASE_URL + STREAMPLAY_LINE_<n>_USER/_PASS). Every
+ * field below is safe to display: slot numbers, sanitized statuses,
+ * cooldowns and sanitized failure categories. No username, password, or
+ * credential-bearing URL is ever included.
  */
-export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
 
-  const { configured, lines } = xtreamEnv()
-  const ingested = countChannelsByIdPrefix("pb-")
-
-  if (!configured) {
-    return NextResponse.json({
-      configured: false,
-      lines: 0,
-      ingested,
-      note: "XTREAM_HOST / XTREAM_LINES are not set in this environment",
-    })
-  }
-
-  const accounts = await fetchAllXtreamAccounts()
-  return NextResponse.json({
-    configured: true,
-    lines: lines.length,
-    ingested,
-    accounts,
-    checkedAt: new Date().toISOString(),
+function buildSnapshot() {
+  const cfg = getProviderConfig()
+  const slots = describeSlots()
+  const lines = slots.slots.map((s) => {
+    const snap = snapshotLine(s.id as LineId, s.configured, s.maxConn ?? null)
+    const health: LineAccountInfo | null = getLastLineHealth(s.id as LineId)
+    return {
+      ...snap,
+      account: health,
+    }
   })
+  return {
+    providerConfigured: slots.providerConfigured,
+    configuredCount: slots.configuredCount,
+    missing: slots.missing,
+    healthCheckRunning: healthCheckInFlight(),
+    ingested: countChannelsByIdPrefix("pb-"),
+    lines,
+    events: snapshotEvents(),
+    checkedAt: new Date().toISOString(),
+  }
 }
 
+export async function GET(req: NextRequest) {
+  if (!adminTokenOk(req)) return adminUnauthorized()
+  const cfg = getProviderConfig()
+  const snap = buildSnapshot()
+  if (!cfg.configured) {
+    return NextResponse.json({
+      ...snap,
+      note: "STREAMPLAY_PROVIDER_BASE_URL and/or STREAMPLAY_LINE_<n>_* environment variables are not set in this environment",
+    })
+  }
+  return NextResponse.json(snap)
+}
+
+/** POST { action: "health-check" } — run a single-flight all-line health check. */
+export async function POST(req: NextRequest) {
+  if (!adminTokenOk(req)) return adminUnauthorized()
+
+  const cfg = getProviderConfig()
+  if (!cfg.configured) {
+    return NextResponse.json(
+      {
+        ...buildSnapshot(),
+        note: "Provider configuration is missing — nothing to check",
+      },
+      { status: 200 }
+    )
+  }
+
+  let action = "health-check"
+  try {
+    const body = (await req.json()) as { action?: string }
+    if (body?.action) action = body.action
+  } catch {
+    /* default action */
+  }
+  if (action !== "health-check") {
+    return NextResponse.json({ error: "unknown_action" }, { status: 400 })
+  }
+
+  await checkAllLines()
+  return NextResponse.json(buildSnapshot())
+}
