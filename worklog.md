@@ -459,3 +459,22 @@ Work Log:
 Stage Summary:
 - Preview (feature branch) now: public header identical to app navbar (labels/order/wordmark/active states), all public detail pages have the app-style "← Back" arrow, S.W.A.T poster loads
 - Production deploy of the full feature branch (player + pool + auth + these UI fixes) STILL AWAITING OWNER APPROVAL — production keeps the old chrome until then
+
+---
+Task ID: 14
+Agent: main (Super Z)
+Task: Owner approval received — "Deploy everything, check Supabase and GitHub, make everything up to date"
+
+Work Log:
+- Pre-flight: feat/player-pool-auth @ 44e4c1b (116/116 tests, build green from Task 13); secrets scan on ALL tracked files (incl. tracked .env = harmless local DATABASE_URL, .env.example = placeholder comments, data/zeo/zeo.db.gz binary strings-scan) — 0 credential matches; delta commits ceebef1..44e4c1b clean
+- Supabase check: NEXT_PUBLIC_SUPABASE_URL/ANON_KEY/NEXT_PUBLIC_SITE_URL present on all 3 Vercel targets and correctly INLINED in client bundle (verified on preview + production); project tyntidryrimlqvyxenog live; /auth/v1/settings: google=true, email=true, phone=false (optional OTP off), signup enabled, mailer_autoconfirm=false (confirmation required); OAuth redirect allowlist accepts BOTH https://stream.playbeatdigital.store/auth/callback and the preview /auth/callback (302 to Google, no error); /auth/callback route live (307 without code = graceful)
+- GitHub sync: verified remote main (ceebef1) is ancestor of HEAD -> fast-forward push ceebef1..44e4c1b HEAD:main (local main with secret commits NEVER pushed; no force-push). GitHub: main = feat/player-pool-auth = 44e4c1b
+- Production deploy: Vercel API v13 gitSource ref=44e4c1b target=production -> dpl_Ff9jP7f9igQPRjrQ61BPC5CHcaK2 READY in ~2min
+- Production verification (stream.playbeatdigital.store): / /movies/ /webseries/ /live-tv/ /browse/ /privacy-policy/ /terms-of-service/ /sitemap.xml /robots.txt all 200; /show/1669 /movie/1 /watch/riccanzaplutotv-xx 200 (SPA deep routes); unknown path 404; new app-mirroring header live (Home/Watch/Live TV/Movies/Webseries/My List + wordmark); back arrow on detail pages; admin gate 401 + configured:true; catalog API 200; secrets scan on served HTML (4 pages): 0 matches
+- ADMIN_TOKEN note: worktree .env.local token != production token (Vercel env decrypt not permitted to this API scope — correct posture); owner verifies pool panel with their own token
+- Temp artifacts (anon key copy, bundle cache, probe outputs) shredded after use
+
+Stage Summary:
+- PRODUCTION IS LIVE on the full feature branch: custom player, 7-line pool (line 4 = stariptv, scheduled activation 2026-10-18), free auth (Google + email), login reminder, SEO pages with app-consistent chrome + back arrows
+- GitHub main = production = 44e4c1b; feature branch identical
+- Outstanding owner actions: Supabase dashboard hygiene (Site URL + optionally custom SMTP, phone OTP if wanted), ADMIN_TOKEN possession for /admin/iptv, watch line 4 flip to Active after 2026-10-18
