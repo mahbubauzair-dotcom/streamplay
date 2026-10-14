@@ -414,3 +414,27 @@ Stage Summary:
 - Panel reality: 5/7 lines Active (cap ~5 concurrent viewers); line1 Banned; line4 Invalid credentials (panel font 1/l ambiguity suspected - owner should verify 7bd69cb1/1bf53ce4 in the reseller panel)
 - Owner-side auth setup remaining: Supabase dashboard -> enable Google provider (client id GOOGLE_OAUTH_CLIENT_ID exists in Vercel; secret goes in Supabase) + add https://<ref>.supabase.co/auth/v1/callback to GCP redirect URIs; email confirm setting; phone OTP needs an SMS provider (Twilio) or the tab will honestly error
 - After approval + prod deploy: delete XTREAM_HOST/XTREAM_LINES/XTREAM_SIGN_KEY from Vercel
+
+---
+Task ID: 12
+Agent: main (Super Z)
+Task: Owner line update (7bd69cb1 corrected pass, activates after 2026-10-18) + fix "/webseries/ shows Chinese" + broken posters
+
+Work Log:
+- Owner supplied line 4 authoritative credentials: 7bd69cb1 / 1df53ce4 (resolves Task 11's 1bf53ce4 panel-font misread) + activation after 18 Oct + stariptv cpanel ref (not stored anywhere; app.php not needed)
+- Live probe with corrected pass: {"error":"USER_BAN"} = recognized-but-disabled (pre-activation) vs old pass which gave invalid-credentials class -> credentials correct, line pending activation
+- Root-caused owner report "Why Chinese? default language should be English": /webseries/page.tsx featured wall used sort(b.title.localeCompare(a.title)) = Z->A, and CJK/Arabic/Korean original titles sort after "z" -> non-English titles dominated page 1. UI itself was always English
+- Fix: registry.ts +featuredSeriesEntries() (Latin-script titles first, most-episodes desc, deterministic tiebreak) + series entries now carry verified eps; page consumes it; regression-pinned in tests/featured-series.test.ts (7 tests)
+- Second defect found in same screenshot: 93% of VOD posters (131k, image.tmdb.org) were 403-blocked by logo-proxy allowlist (built from live-catalog logo hosts only). Fix: zeo.ts +getVodLogoHosts() (SQL DISTINCT host extraction over movies+series, port-stripped, globalThis-memoized) unioned into the proxy allowlist; local-data-derived only (still not an open relay); non-allowlisted host still 403
+- Provider config: optional STREAMPLAY_LINE_<n>_LABEL (sanitized [A-Za-z0-9 ._-]{0,24}) + STREAMPLAY_LINE_<n>_ACTIVE_FROM (calendar-validated YYYY-MM-DD) parsed, exposed via describeSlots(), carried into /api/admin/iptv slot snapshots (2nd commit: mapper was dropping them) and rendered by view-iptv as slot alias badge + "Scheduled activation" hint (hidden once panel reports ok)
+- Vercel env upserted (prod+preview+dev, HTTP 201 x3): STREAMPLAY_LINE_4_PASS=corrected, STREAMPLAY_LINE_4_LABEL=stariptv, STREAMPLAY_LINE_4_ACTIVE_FROM=2026-10-18; temp env file shredded; worktree .env.local (gitignored) holds ADMIN_TOKEN + line 4 for local runs
+- Local e2e (standalone, inline env, real provider): slot 4 label=stariptv activeFrom=2026-10-18 err_category=account_banned panel_ok=false, zero secrets in admin JSON; admin 401 on bogus token intact
+- Tests 103/103 (49 prior + featured 7 + provider metadata 2 etc.), eslint clean on all touched files, build green x2
+- Surgical pushes on feat/player-pool-auth: 92e6c30..309450c (8 files) + 309450c..aace115 (1 file); Vercel previews dpl_C5bL2YzYxsqp3Nkb4rkpD1p36p2R + dpl_98osCxQsnSRrayyztrPaZNof6FXj READY; live: 6 routes 200, webseries wall = Simpsons/Pokemon/Ertugrul..., TMDB poster 200 image/webp, app-config OK, admin gate 401
+- Note: worktree moved /tmp/sp-branch -> /home/z/sp-branch (tool Write/Edit restriction); node_modules installed there; zeo.db decompressed; bun test noise "SQLiteError: unable to open database file" in routes-seo was missing data/zeo/zeo.db in worktree - fixed by ensure-zeodb
+
+Stage Summary:
+- Preview (feature branch) now shows English/Latin-first webseries wall with working posters; production still on old code until owner approves branch deploy (production has the same two display bugs)
+- Line 4 configured on all Vercel targets with corrected pass; classified account_banned (pre-activation) - after 18 Oct it should flip to Active on next health check / fresh serverless instance and join rotation (cap ~6 concurrent lines then, if all others stay Active)
+- Admin dashboard (/admin/iptv) will show: LINE 4 [stariptv], Scheduled activation 2026-10-18, Panel: Banned
+- Production deploy of feat/player-pool-auth (player + pool + auth + reminder + these fixes) still AWAITING OWNER APPROVAL
