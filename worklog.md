@@ -359,3 +359,25 @@ Stage Summary:
 - Production now serves hash-free deep links: https://stream.playbeatdigital.store/admin/seo works as a real URL
 - Old # links keep working and self-upgrade to clean paths in the address bar
 - Only in-app browse/movies tabs remain on # (SEO-page collision); option offered: rename those views under /app/ prefix if owner wants zero hash
+
+---
+Task ID: 10
+Agent: main (Super Z)
+Task: Integrate owner's Geo IPTV (Xtream) line pool into StreamPlay + /admin/iptv panel
+
+Work Log:
+- Probed owner's GEOIPV reseller infra (stream.playbeat.live -> 45.155.90.82): 5 lines shared; 3dc57be7 BANNED, 7bd69cb1 BANNED; active pool for full bouquet: 1ae12fb9 (exp 2026-11-05), 3fa35bc1 (2026-11-04), 9ca33be7 (2026-11-02), each max_conn=1, identical 13,688-live-channel bouquet (0 adult categories); 9ef15ac8/8fc12ea6 are small-bouquet lines (1,487) not used for ingest
+- Panel quirks: font makes 1/l ambiguous (lael2fb9 misreads); playback = 302 to per-stream auth nodes (mittexx.space/voxashan.store/xvin.store) with opaque token urls; transient 503/502 "stream not available" per channel; random sample availability 11/12
+- scripts/build_xtream_merge.py: merged 13,673 live channels into data/channels.json (pb-<stream_id> ids, canonical slug mapping, adult-name filter dropped 5, country=null/INT) + meta.json recount; catalog now 26,319 channels / 8.3 MB; verified ZERO creds/host strings in data
+- src/lib/xtream.ts (server-only): synthetic host xtream.live.internal; signed /via/ child-url tokens (HMAC-SHA256, timingSafeEqual); deterministic line pool (hash(ch+utcday) % N) over XTREAM_LINES; per-line account checks
+- stream-proxy: resolves /live/<id> via pool line (creds injected server-side), follows balancer redirect, rewrites manifest child urls into signed /via/ tokens; forged tokens rejected; allowlist untouched for normal sources
+- /admin/iptv real route (noindex, matchAppPath + parsePath/parseHash) + view-iptv.tsx (token gate, pool summary cards, per-line table: status/expiry/connections) + /api/admin/iptv (ADMIN_TOKEN bearer, fetchAllXtreamAccounts) + IPTV Line button in view-admin
+- Local preview e2e: manifest 200 clean, segment 4.3MB video/mp2t, admin pool 3/3 Active, 401 without token, forged token 502; bun test 65/65
+- Vercel env upserted (prod+preview+dev): XTREAM_HOST, XTREAM_LINES (3 full lines), XTREAM_SIGN_KEY (random 48-hex); local .env.local created + .gitignore now covers .env*.local
+- Surgical worktree push 6afb037..ceebef1 (12 files, secrets scan clean incl. pre-existing scripts check); Vercel dpl_8A5n168zr79LfhJGvowU4p9Zaytn READY (~45s)
+- Live verify: catalog 26,319; pb-823012 manifest+segment (5.3MB mp2t) via proxy CLEAN; /admin/iptv 200+noindex; /api/admin/iptv 401 anon; BloombergTV.us + /browse/ + supersport search regressions green
+
+Stage Summary:
+- Production streams the owner's paid IPTV lineup (13.6K live channels) through a credential-hidden relay pool; capacity = 3 concurrent viewers (1 per line)
+- Ops: /admin/iptv shows per-line live status; ingest rerun = build_xtream_merge.py with fresh player_api dumps + redeploy data files
+- Owner-side pending: unban 3dc57be7/7bd69cb1 if wanted; add more full-bouquet lines to XTREAM_LINES to scale capacity; expired lines (Nov 02/04/05) need renewal or pool shrinks automatically in status but must be pruned from env

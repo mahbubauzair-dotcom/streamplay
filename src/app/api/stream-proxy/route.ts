@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { isAllowedProxyHost, resolveProxyHeaders } from "@/lib/catalog"
 import {
-  desanitizeXtreamUrl,
   isXtreamPublicHost,
+  packXtreamVia,
   resolveXtreamUpstream,
-  sanitizeXtreamUrl,
-  toPublicXtreamUrl,
 } from "@/lib/xtream"
 
 export const dynamic = "force-dynamic"
@@ -68,15 +66,16 @@ function rewriteManifest(
 }
 
 /**
- * Map an upstream (post-redirect) absolute url back into client-safe space.
- * Xtream upstreams embed the line credentials in the path — they must never
- * reach the browser, so prefer the synthetic-host mapping and fall back to
- * marker-sanitizing the credentials out of the raw url.
+ * Map an upstream (post-redirect) child url into client-safe space. The url
+ * is packed into a signed synthetic-host token — the browser only ever sees
+ * http://xtream.live.internal/via/<payload>.<sig>, and the proxy refuses to
+ * unpack anything it did not sign itself.
  */
 function mapXtreamUrl(ch: string, abs: string): string {
-  const pub = toPublicXtreamUrl(abs)
-  if (pub) return proxyUrl(ch, pub)
-  return proxyUrl(ch, sanitizeXtreamUrl(abs))
+  const via = packXtreamVia(abs)
+  if (via) return proxyUrl(ch, via)
+  // Unpackable (over-long) urls degrade to a 403 at the allowlist — safe by design.
+  return proxyUrl(ch, abs)
 }
 
 export async function GET(req: NextRequest) {
@@ -94,30 +93,19 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unsupported protocol" }, { status: 400 })
   }
 
-  // --- Xtream bridge: synthetic catalog urls + sanitized child urls --------
+  // --- Xtream bridge: synthetic catalog urls + signed child urls -----------
   // The catalog references http://xtream.live.internal/live/<id>.m3u8 and
-  // rewritten manifests may reference marker-sanitized child urls; both are
-  // resolved to the real upstream here, server-side, before any fetch.
+  // rewritten manifests reference signed /via/ tokens; both are resolved to
+  // the real upstream here, server-side, before any fetch.
   let upstreamUrlStr = rawUrl
   let isXtream = false
   if (isXtreamPublicHost(target.hostname)) {
-    const real = resolveXtreamUpstream(rawUrl)
+    const real = resolveXtreamUpstream(rawUrl, ch)
     if (!real) {
       return NextResponse.json({ error: "IPTV source not configured" }, { status: 502 })
     }
     upstreamUrlStr = real
     isXtream = true
-  } else {
-    const desanitized = desanitizeXtreamUrl(rawUrl)
-    if (desanitized) {
-      try {
-        target = new URL(desanitized)
-        upstreamUrlStr = desanitized
-        isXtream = true
-      } catch {
-        return NextResponse.json({ error: "Invalid url" }, { status: 400 })
-      }
-    }
   }
 
   if (!ch || (!isXtream && !isAllowedProxyHost(target.hostname))) {

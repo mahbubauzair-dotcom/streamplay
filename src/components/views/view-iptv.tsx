@@ -1,15 +1,15 @@
 "use client"
 
 /**
- * IPTV line status panel (/admin/iptv, formerly #/admin/iptv) — operator
- * view over the PlayBeat Xtream line. Same token gate as the other admin
- * panels: the ADMIN_TOKEN is pasted once, kept in sessionStorage, and every
- * API call re-checks it server-side.
+ * IPTV line status panel (/admin/iptv) — operator view over the PlayBeat
+ * Xtream line pool. Same token gate as the other admin panels: the
+ * ADMIN_TOKEN is pasted once, kept in sessionStorage, and every API call
+ * re-checks it server-side.
  *
  * Shows, honestly and without fabrication:
- *   - whether the server env has the line configured at all
- *   - live line status straight from the panel's player_api (Active/Banned/
- *     Invalid/expiry/connections), fetched on demand — never cached client-side
+ *   - whether the server env has the pool configured at all
+ *   - live status per line, straight from the panel's player_api (Active /
+ *     Banned / Invalid / expiry / connections), fetched on demand
  *   - how many line channels are present in the public catalog
  */
 import { useCallback, useEffect, useState } from "react"
@@ -24,19 +24,20 @@ const TOKEN_KEY = "streamplay:admin-token"
 
 interface AccountInfo {
   ok: boolean
+  user?: string
   status?: string
   error?: string
   expiry?: string | null
   isTrial?: boolean
   maxConnections?: number | null
   activeConnections?: number | null
-  categories?: number | null
 }
 
 interface IptvStatus {
   configured: boolean
+  lines: number
   ingested: number
-  account?: AccountInfo
+  accounts?: AccountInfo[]
   checkedAt?: string
   note?: string
 }
@@ -46,6 +47,12 @@ function formatExpiry(iso: string | null | undefined): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+}
+
+function maskUser(user?: string): string {
+  if (!user) return "—"
+  if (user.length <= 4) return user
+  return `${user.slice(0, 2)}…${user.slice(-2)}`
 }
 
 export function ViewIptv() {
@@ -131,17 +138,20 @@ export function ViewIptv() {
     )
   }
 
-  const acct = status?.account
+  const accounts = status?.accounts ?? []
+  const okLines = accounts.filter((a) => a.ok).length
+  const totalMax = accounts.reduce((n, a) => n + (a.maxConnections ?? 0), 0)
+  const totalActive = accounts.reduce((n, a) => n + (a.activeConnections ?? 0), 0)
 
   return (
     <div className="mx-auto max-w-5xl px-5 pb-10 pt-24 md:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Radio className="h-6 w-6 text-sky-400" /> IPTV line status
+            <Radio className="h-6 w-6 text-sky-400" /> IPTV line pool
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            PlayBeat Xtream line · live check against the panel API · credentials stay server-side
+            PlayBeat Xtream lines · live check against the panel API · credentials stay server-side
           </p>
         </div>
         <div className="flex gap-2">
@@ -156,76 +166,87 @@ export function ViewIptv() {
 
       {status === null ? (
         <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-sm text-muted-foreground">
-          {busy ? "Checking line…" : "No data yet."}
+          {busy ? "Checking lines…" : "No data yet."}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {/* account card */}
-          <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Line account</h2>
-              {acct?.ok ? (
-                <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
-                  <ShieldCheck className="h-3.5 w-3.5" /> {acct.status ?? "Active"}
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-400">
-                  <ShieldAlert className="h-3.5 w-3.5" /> {acct?.status ?? acct?.error ?? "unavailable"}
-                </span>
-              )}
+        <>
+          {/* summary cards */}
+          <div className="mb-4 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">Pool</p>
+              <p className="mt-1 text-2xl font-bold">
+                {okLines}
+                <span className="text-base font-normal text-muted-foreground"> / {status.lines} lines OK</span>
+              </p>
             </div>
-            <dl className="space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <dt className="flex items-center gap-2 text-muted-foreground"><Clock className="h-3.5 w-3.5" /> Expires</dt>
-                <dd className="font-medium">{acct?.ok ? formatExpiry(acct.expiry) : "—"}</dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="flex items-center gap-2 text-muted-foreground"><Users className="h-3.5 w-3.5" /> Connections</dt>
-                <dd className="font-medium">
-                  {acct?.ok ? `${acct.activeConnections ?? 0} / ${acct.maxConnections ?? "?"} in use` : "—"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Live categories on panel</dt>
-                <dd className="font-medium">{acct?.categories ?? "—"}</dd>
-              </div>
-              {acct && !acct.ok && acct.error && (
-                <p className="pt-1 text-xs text-red-400/90">
-                  Panel said: <code className="rounded bg-black/30 px-1">{acct.error}</code>
-                  {acct.error === "USER_BAN" && " — unban this line in the reseller panel."}
-                  {acct.error === "not_configured" && " — set XTREAM_HOST / XTREAM_USER / XTREAM_PASS."}
-                </p>
-              )}
-            </dl>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">Viewer capacity</p>
+              <p className="mt-1 flex items-center gap-2 text-2xl font-bold">
+                <Users className="h-5 w-5 text-sky-400" /> {totalActive}
+                <span className="text-base font-normal text-muted-foreground">/ {totalMax} in use</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">Catalog ingest</p>
+              <p className="mt-1 text-2xl font-bold text-sky-400">{status.ingested.toLocaleString()}</p>
+            </div>
           </div>
 
-          {/* catalog card */}
-          <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Catalog ingest</h2>
-            <dl className="space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Line channels in catalog</dt>
-                <dd className="text-lg font-bold text-sky-400">{status.ingested.toLocaleString()}</dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Playback route</dt>
-                <dd className="font-medium">relay proxy · creds hidden</dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Last checked</dt>
-                <dd className="font-medium">
-                  {status.checkedAt ? new Date(status.checkedAt).toLocaleTimeString() : "—"}
-                </dd>
-              </div>
-            </dl>
-            {status.note && <p className="mt-3 text-xs text-amber-400/90">{status.note}</p>}
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              The line allows {acct?.maxConnections ?? 1} concurrent viewer
-              {(acct?.maxConnections ?? 1) === 1 ? "" : "s"} — public playback is limited until more lines
-              are provisioned.
-            </p>
+          {/* per-line table */}
+          <div className="overflow-hidden rounded-xl border border-white/10">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/10 bg-white/5 text-left text-xs uppercase tracking-wider text-muted-foreground">
+                  <th className="px-4 py-3">Line</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Expires</th>
+                  <th className="px-4 py-3">Connections</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                      {status.note ?? "No lines configured."}
+                    </td>
+                  </tr>
+                )}
+                {accounts.map((a, i) => (
+                  <tr key={a.user ?? i} className="border-b border-white/5 last:border-0">
+                    <td className="px-4 py-3 font-mono text-xs">{maskUser(a.user)}</td>
+                    <td className="px-4 py-3">
+                      {a.ok ? (
+                        <span className="flex items-center gap-1.5 font-medium text-emerald-400">
+                          <ShieldCheck className="h-3.5 w-3.5" /> {a.status ?? "Active"}
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 font-medium text-red-400">
+                          <ShieldAlert className="h-3.5 w-3.5" /> {a.status ?? a.error ?? "unavailable"}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                        {a.ok ? formatExpiry(a.expiry) : "—"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {a.ok ? `${a.activeConnections ?? 0} / ${a.maxConnections ?? "?"}` : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+            Capacity note: each line allows 1 concurrent viewer, so the pool serves about{" "}
+            {Math.max(okLines, 0)} simultaneous streams. Channels map deterministically to lines
+            (rotating daily) to spread load. Last checked{" "}
+            {status.checkedAt ? new Date(status.checkedAt).toLocaleTimeString() : "—"}.
+          </p>
+        </>
       )}
     </div>
   )
