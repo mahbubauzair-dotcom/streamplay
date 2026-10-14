@@ -30,6 +30,9 @@ function buildSnapshot() {
     const snap = snapshotLine(s.id as LineId, s.configured, s.maxConn ?? null)
     const health: LineAccountInfo | null = getLastLineHealth(s.id as LineId)
     return {
+      // safe per-line metadata from config (sanitized alias + activation date)
+      label: s.label ?? null,
+      activeFrom: s.activeFrom ?? null,
       ...snap,
       account: health,
     }
