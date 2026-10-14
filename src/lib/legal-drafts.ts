@@ -21,10 +21,28 @@
 //     published — company-level records only.
 //   - Data practices described match the actual implementation (local-only
 //     storage, no accounts, no analytics/ads, anonymous health votes).
+//
+// October 2026 restructure: the owner supplied formal numbered drafts for the
+// Terms of Service and Privacy Policy. Their structure, entity details and
+// contact points were adopted verbatim; every factual claim was re-verified
+// against the actual implementation before publication. In particular the
+// drafts' "optional Google Sign-In / cross-device sync" clause described a
+// feature that does not exist, so Section 4 of the Terms and the equivalent
+// privacy sections describe the real accountless, local-only model and the
+// operator-only Search Console connection instead.
+
+export interface LegalSection {
+  h?: string
+  /** One paragraph, or an array of paragraphs rendered in order. */
+  p?: string | string[]
+  /** Optional bullet list rendered after the paragraph(s). */
+  list?: string[]
+  links?: { label: string; href: string }[]
+}
 
 export interface LegalDraft {
   title: string
-  sections: { h?: string; p: string; links?: { label: string; href: string }[] }[]
+  sections: LegalSection[]
 }
 
 const ENTITY = "PlayBeat Digital (Private) Limited"
@@ -40,44 +58,90 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
     title: "Terms of Service",
     sections: [
       {
-        h: "About these terms",
-        p: `These Terms of Service ("Terms") govern your use of StreamPlay, a free streaming television service. By accessing or using StreamPlay you agree to these Terms. If you do not agree, please do not use the service.`,
+        h: "1. Agreement to Terms",
+        p: [
+          `These Terms of Service ("Terms") constitute a legally binding agreement between you and ${ENTITY} ("we", "us" or "our") concerning your access to and use of the StreamPlay platform and website located at https://stream.playbeatdigital.store ("StreamPlay" or the "Service").`,
+          "By accessing or using StreamPlay, you agree that you have read, understood and agreed to be bound by these Terms. If you do not agree with all of these Terms, you are expressly prohibited from using the Service and must discontinue use immediately.",
+        ],
       },
       {
-        h: "Who operates StreamPlay",
-        p: `StreamPlay is operated by ${ENTITY}, a private limited company incorporated in Pakistan (SECP Inc. No. 0336349; NTN J022405, RTO Abbottabad), with its registered office at ${ADDRESS}.`,
+        h: "2. Operating Entity Information",
+        p: [
+          "StreamPlay is owned and operated by:",
+          `Entity name: ${ENTITY}`,
+          "Corporate registration: SECP Inc. No. 0336349 (private limited company under the Companies Act 2017, Pakistan)",
+          "National Tax Number (NTN): J022405 (RTO Abbottabad)",
+          `Registered office: ${ADDRESS}.`,
+        ],
       },
       {
-        h: "The service",
-        p: `StreamPlay aggregates publicly available live television channels and on-demand titles into a single interface. It is provided free of charge: there are no subscriptions, no payments and no paid tiers. StreamPlay hosts no video content itself — live channels are curated from open, publicly available channel indexes, and playback is delivered through third-party sources or platform relays. StreamPlay needs no account: your favorites, watch history and preferences are stored only in your own browser.`,
+        h: "3. Eligibility & Age Restriction",
+        p: `You must be at least 13 years of age (or the minimum legal age required in your country of residence) to access or use StreamPlay. If you are under the age of majority in your jurisdiction, you represent and warrant that you have obtained permission from your parent or legal guardian to access and use the Service.`,
       },
       {
-        h: "Availability",
-        p: `Channel availability, catalog, stream quality and reliability vary by region, time and third-party source. Streams are provided by parties outside our control and may be geo-blocked, changed or discontinued by their operators without notice. We do not guarantee uninterrupted or error-free access to any specific channel or title.`,
+        h: "4. The Service & Account Registration",
+        p: [
+          "StreamPlay is a digital media directory and aggregation platform that organizes publicly available live television streams and on-demand entertainment titles into an intuitive, accessible interface. The catalog is accessible free of charge: there are no subscriptions, no payments and no paid tiers.",
+          `No account and no sign-in: StreamPlay does not offer user accounts and does not ask you to sign in with Google or any other identity provider. Your "Continue Watching" queue, favorite channels, custom playlists and platform preferences are stored locally in your own browser on your device and are not synchronized across devices or browser sessions; clearing your browser's site data for StreamPlay permanently deletes them. Our data practices are described in our Privacy Policy.`,
+          "Operator-side integrations only: the operator may connect third-party services, such as Google Search Console, under the operator's own account for site administration and search analytics. These connections involve the operator exclusively — they do not create end-user accounts, and end users never sign in with Google.",
+        ],
+        links: [{ label: "Privacy Policy", href: "/privacy-policy/" }],
       },
       {
-        h: "Acceptable use",
-        p: `You agree not to misuse StreamPlay: do not attempt to breach or bypass security, disrupt or overload the service, resell or charge others for access to it, use automated tools to abuse the service, or use StreamPlay in any way that violates applicable law or the rights of others.`,
+        h: "5. Third-Party Content & No-Hosting Disclaimer",
+        p: [
+          "StreamPlay does not host, upload, store, re-encode or transmit any video files, media segments or live streams on its origin servers.",
+          "All live streams and media items cataloged on StreamPlay are curated from publicly accessible internet indexes and open CDN distribution endpoints. Clicking or playing media establishes a direct connection between your client device and third-party transmission origins. We exercise no operational control over external broadcasts, their availability or their content.",
+        ],
       },
       {
-        h: "Intellectual property",
-        p: `The StreamPlay name, interface and original code are the property of the operator. Third-party channels, programmes, films and trademarks remain the property of their respective owners. StreamPlay does not claim ownership of any third-party content and, where a rights holder objects, we will act on reports as described in our Copyright / Takedown Policy.`,
+        h: "6. Stream Availability & Geographic Restrictions",
+        p: `Because streams originate from independent external networks, availability, resolution and connectivity may fluctuate without notice. Certain live broadcasts and regional channels may be subject to geographic restrictions (geo-blocking) imposed directly by external content distributors. We make no warranty that any particular channel or video stream will be uninterrupted, error-free or accessible in your jurisdiction.`,
       },
       {
-        h: "Disclaimers and limitation of liability",
-        p: `The service is provided "as is" and "as available" without warranties of any kind, express or implied, to the fullest extent permitted by law. To the maximum extent permitted by applicable law, the operator is not liable for indirect, incidental or consequential damages, or for the availability, accuracy or legality of third-party streams. Nothing in these Terms excludes liability that cannot legally be excluded.`,
+        h: "7. Acceptable Use Policy",
+        p: "When accessing or using StreamPlay, you agree not to:",
+        list: [
+          "Attempt to bypass, disable or tamper with security features of the platform or external media endpoints.",
+          "Use automated scripts, bots, spiders or scrapers to extract directory listings or overload our infrastructure.",
+          "Resell, sublicense, charge fees for or commercially exploit access to StreamPlay.",
+          "Use the platform for any illegal purpose or in violation of local, national or international laws.",
+        ],
       },
       {
-        h: "Governing law and disputes",
-        p: `These Terms are governed by the laws of the Islamic Republic of Pakistan. Any dispute arising out of or in connection with these Terms or the service is subject to the exclusive jurisdiction of the courts located at Abbottabad, Khyber Pakhtunkhwa, Pakistan.`,
+        h: "8. Intellectual Property & Copyright / DMCA Policy",
+        p: [
+          `The StreamPlay brand name, custom interface designs, logos, software assets and original source code are the intellectual property of ${ENTITY}. All third-party channel names, brand trademarks, logos and media titles remain the property of their respective copyright and trademark owners.`,
+          "We respect the intellectual property rights of others. If you believe that any link or directory listing on StreamPlay infringes your copyright, please submit a takedown notice to our designated copyright agent including: (a) identification of the copyrighted work claimed to be infringed; (b) the exact StreamPlay page, channel identifier or URL concerned; (c) your name, address and email; (d) a statement of your good-faith belief that the use is not authorized by the rights holder, its agent or the law; (e) a statement that the information in the notice is accurate and that you are the rights holder or authorized to act on their behalf; and (f) your signature (electronic is acceptable).",
+          'Designated Copyright / DMCA Contact — subject line: "DMCA Takedown Request — StreamPlay".',
+        ],
+        links: [mailto(LEGAL_EMAIL)],
       },
       {
-        h: "Changes",
-        p: `We may update these Terms from time to time. The current version, with its effective date, is always available in the Legal section of the site. Continued use after changes take effect constitutes acceptance of the updated Terms.`,
+        h: "9. Disclaimer of Warranties & Limitation of Liability",
+        p: [
+          'StreamPlay is provided strictly on an "AS IS" and "AS AVAILABLE" basis, without warranties of any kind, whether express, implied or statutory.',
+          `To the maximum extent permitted by applicable law, ${ENTITY}, its directors, employees and affiliates shall not be liable for any direct, indirect, incidental, special, consequential or punitive damages resulting from your access to, use of or inability to access the Service, including any external stream failures, data loss or network errors. Nothing in these Terms excludes liability that cannot legally be excluded.`,
+        ],
       },
       {
-        h: "Contact",
-        p: `Legal questions about these Terms can be sent to our legal contact, or by post to the registered office above.`,
+        h: "10. Governing Law & Dispute Resolution",
+        p: [
+          "These Terms and any dispute or claim arising out of or related to your use of StreamPlay shall be governed by and construed in accordance with the laws of the Islamic Republic of Pakistan, without regard to its conflict-of-law provisions.",
+          "Any legal suit, action or proceeding arising out of or related to these Terms shall be instituted exclusively in the competent courts located in Abbottabad, Khyber Pakhtunkhwa, Pakistan.",
+        ],
+      },
+      {
+        h: "11. Modifications to Terms",
+        p: `We reserve the right to revise or update these Terms of Service at any time. When updates are made, we will revise the "Effective date" displayed on this page. Your continued use of StreamPlay following the posting of updated Terms constitutes your binding acceptance of such changes.`,
+      },
+      {
+        h: "12. Contact Information",
+        p: [
+          "If you have questions, inquiries or legal concerns regarding these Terms, please contact us:",
+          ENTITY,
+          ADDRESS,
+        ],
         links: [mailto(LEGAL_EMAIL)],
       },
       { h: "Effective date", p: EFFECTIVE },
@@ -106,48 +170,48 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
     title: "Privacy Policy",
     sections: [
       {
-        h: "Data controller",
-        p: `The data controller is ${ENTITY}, ${ADDRESS}. Privacy contact:`,
+        h: "1. About This Policy",
+        p: `This Privacy Policy explains what information StreamPlay collects, uses, stores and shares — and, just as importantly, what it does not. StreamPlay is a free streaming television directory operated by ${ENTITY}. It is an accountless service: there is no registration, no sign-in and no user profile on our servers. This policy applies to the website at https://stream.playbeatdigital.store and the StreamPlay web application.`,
+      },
+      {
+        h: "2. Data Controller & Operating Entity",
+        p: [
+          `The data controller is ${ENTITY}, a private limited company incorporated in Pakistan under the Companies Act 2017 (SECP Inc. No. 0336349; NTN J022405, RTO Abbottabad).`,
+          `Registered office: ${ADDRESS}.`,
+          "Privacy and data-protection contact:",
+        ],
         links: [mailto(LEGAL_EMAIL)],
       },
       {
-        h: "No account, no personal profile",
-        p: `StreamPlay requires no registration. We do not ask for, collect or store your name, email address, phone number or payment details, and we do not sell or share personal information with advertisers or data brokers.`,
+        h: "3. Summary of Our Data Practices",
+        p: `The short version: we collect no personal information from end users. There are no accounts, no sign-ups and no advertising or analytics trackers. Your viewing preferences live only in your own browser. The only Google user data StreamPlay can access belongs to the site operator, for Search Console administration — end users never sign in with Google. Each of these points is detailed below.`,
       },
       {
-        h: "Information stored only in your browser",
-        p: `Your favorites, My List entries, recently watched channels, continue-watching positions and interface preferences are stored locally in your browser's storage on your own device. They are never uploaded to a server profile. Clearing your browser's site data for StreamPlay permanently deletes them.`,
+        h: "4. Information We Do Not Collect",
+        p: `StreamPlay requires no registration. We do not ask for, collect or store your name, email address, phone number, payment details or any other identity or contact information, and we do not build user profiles. We do not sell or share personal information with advertisers or data brokers.`,
       },
       {
-        h: "Anonymous service information",
-        p: `When you use StreamPlay, our hosting provider (Vercel) processes standard technical request data such as IP address, browser type and request time in its server logs, used to deliver, secure and troubleshoot the service. When you rate a channel's health with an up/down vote, an anonymous vote is stored so other viewers see more reliable channels first — votes contain no account, name or identity and cannot be linked back to you by us.`,
+        h: "5. Information Stored Only on Your Device",
+        p: `Your favorites, My List entries, recently watched channels, continue-watching positions and interface preferences are stored locally in your browser's storage on your own device. They are never uploaded to a server profile and cannot be synchronized across devices. Clearing your browser's site data for StreamPlay permanently deletes them.`,
       },
       {
-        h: "Cookies and tracking",
-        p: `StreamPlay does not use advertising, analytics or cross-site tracking cookies. See our Cookie Policy for the full description of the limited local storage the site does use.`,
+        h: "6. Technical Request Data & Anonymous Votes",
+        p: `When you use StreamPlay, our hosting provider (Vercel) processes standard technical request data such as IP address, browser type and request time in its server logs, used to deliver, secure and troubleshoot the service; this is transient infrastructure processing, not analytics or profiling by us. When you rate a channel's health with an up/down vote, an anonymous vote is stored so other viewers see more reliable channels first — votes contain no account, name or identity and cannot be linked back to you by us. We run no advertising, analytics or crash-reporting SDKs.`,
       },
       {
-        h: "Third-party services",
-        p: `StreamPlay relies on a small number of service providers: Vercel (hosting and CDN), Supabase (anonymous channel-vote storage) and platform relays that deliver stream data. Their processing is limited to delivering the service. When the site operator connects the private administration dashboard, Google processes Search Console API requests under Google's own terms — see the Google user data sections below. Third-party video sources themselves may serve content from their own infrastructure under their own terms.`,
+        h: "7. Cookies & Tracking",
+        p: `StreamPlay does not use advertising, analytics or cross-site tracking cookies, and there is no cookie consent banner because there are no non-essential cookies to consent to. See our Cookie Policy for the full description of the limited local storage the site does use.`,
       },
       {
-        h: "Retention and security",
-        p: `Locally stored data stays on your device until you clear it. Server-side logs and anonymous votes are retained only for operational purposes and rotated on a routine schedule. We apply reasonable technical safeguards appropriate to a free, accountless service, and we never request passwords or card numbers because there is nothing to log into or pay for.`,
+        h: "8. Google User Data We Access",
+        p: `StreamPlay's public service requires no Google login, and end users never sign in with Google. The only Google user data StreamPlay can access is that of the site operator who connects StreamPlay's private administration dashboard to Google Search Console. That connection is established exclusively through Google's OAuth 2.0 flow, with the operator's explicit consent on Google's consent screen, and requests only the read-only scope https://www.googleapis.com/auth/webmasters.readonly. No other Google scopes, Gmail data, Drive data or profile data are requested.`,
       },
       {
-        h: "Children",
-        p: `StreamPlay is a general-audience service and is not directed to children. Because we collect no registration or identity information, we do not knowingly hold children's personal data.`,
+        h: "9. What the Search Console Data Includes & How It Is Used",
+        p: `For the Search Console properties the operator's Google account is authorized on, the dashboard reads: the list of Search Console sites on that account, search performance data (clicks, impressions, click-through rate and average position), the list of submitted sitemaps with their status, and indexing status from URL inspection. This data is used solely to display Search Console performance and indexing information to the operator inside the private dashboard so the operator can maintain and improve the site. It is used for no other purpose.`,
       },
       {
-        h: "Your rights",
-        p: `Depending on the law that applies to you, you may have rights to access, correct or delete personal data, or to object to processing. Since StreamPlay holds no identity data, the practical way to exercise control is clearing your browser's site data. For any privacy question or request, contact our privacy contact above.`,
-      },
-      {
-        h: "Google user data we access",
-        p: `StreamPlay's public service requires no Google login and end users never sign in with Google. The only Google user data StreamPlay can access is that of the site operator who connects StreamPlay's private administration dashboard to Google Search Console. That connection is established exclusively through Google's OAuth 2.0 flow, with the operator's explicit consent on Google's consent screen, and requests only the read-only scope https://www.googleapis.com/auth/webmasters.readonly. No other Google scopes, Gmail data, Drive data or profile data are requested.`,
-      },
-      {
-        h: "Google API Services User Data Policy — Limited Use",
+        h: "10. Google API Services User Data Policy — Limited Use",
         p: `StreamPlay's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.`,
         links: [
           {
@@ -157,20 +221,50 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
         ],
       },
       {
-        h: "What the Search Console data includes and how it is used",
-        p: `For the Search Console properties the operator's Google account is authorized on, the dashboard reads: the list of Search Console sites on that account, search performance data (clicks, impressions, click-through rate and average position), the list of submitted sitemaps with their status, and indexing status from URL inspection. This data is used solely to display Search Console performance and indexing information to the operator inside the private dashboard so the operator can maintain and improve the site. It is used for no other purpose.`,
-      },
-      {
-        h: "How Google user data is stored and protected",
+        h: "11. How Google User Data Is Stored & Protected",
         p: `We store only the OAuth refresh token required to keep the operator's dashboard connected. The refresh token is stored server-side in our Supabase database and is not exposed to browsers; short-lived access tokens exist only in server memory for the duration of an API request. No Google user data is retained beyond short-lived operational caches on our own servers. Disconnecting in the dashboard deletes the stored refresh token immediately.`,
       },
       {
-        h: "We never sell, share or mine Google user data",
+        h: "12. We Never Sell, Share or Mine Google User Data",
         p: `We do not sell, rent or lease Google user data. We do not share it with third parties except as needed to deliver the service (our hosting provider Vercel processes requests in transit, and Google processes API calls under its own terms). We do not allow humans to read this data except with the operator's consent, or when required by law or to investigate security incidents. We do not use Google user data for advertising, and we do not use it to train or improve machine-learning or artificial-intelligence models.`,
       },
       {
-        h: "Revoking Google access",
-        p: `The operator can revoke access at any time, in either of two ways: disconnecting Search Console in the private dashboard, which deletes the stored refresh token immediately; or via Google Account → Security → Third-party apps with account access (myaccount.google.com/permissions). After revocation StreamPlay can no longer read any Search Console data. Data deletion requests concerning the operator connection are handled promptly — send them to our privacy contact above. Questions about this policy or our data practices can also be sent there.`,
+        h: "13. Third-Party Service Providers",
+        p: `StreamPlay relies on a small number of service providers: Vercel (hosting and CDN), Supabase (anonymous channel-vote storage) and platform relays that deliver stream data. Their processing is limited to delivering the service. Third-party video sources themselves serve content from their own infrastructure under their own terms.`,
+      },
+      {
+        h: "14. Retention & Security",
+        p: `Locally stored data stays on your device until you clear it. Server-side logs and anonymous votes are retained only for operational purposes and rotated on a routine schedule. We apply reasonable technical safeguards appropriate to a free, accountless service, and we never request passwords or card numbers because there is nothing to log into or pay for.`,
+      },
+      {
+        h: "15. Children",
+        p: `StreamPlay is a general-audience service and is not directed to children under 13. Because we collect no registration or identity information, we do not knowingly hold children's personal data.`,
+      },
+      {
+        h: "16. Your Rights & Deletion Requests",
+        p: [
+          "Depending on the law that applies to you, you may have rights to access, correct or delete personal data, or to object to processing. Because StreamPlay holds no identity data for end users, the practical way to exercise control is clearing your browser's site data for StreamPlay, which permanently deletes your locally stored preferences.",
+          "To request deletion of any data that may be associated with you, email our dedicated deletion contact below. Verified deletion requests are handled promptly. For any other privacy question or request, use the privacy contact in section 2 above.",
+        ],
+        links: [
+          {
+            label: "privacy@playbeatdigital.store (deletion requests)",
+            href: "mailto:privacy@playbeatdigital.store",
+          },
+        ],
+      },
+      {
+        h: "17. Revoking Google Access",
+        p: `The operator can revoke access at any time, in either of two ways: disconnecting Search Console in the private dashboard, which deletes the stored refresh token immediately; or via Google Account → Security → Third-party apps with account access (myaccount.google.com/permissions). After revocation StreamPlay can no longer read any Search Console data.`,
+      },
+      {
+        h: "18. Changes to This Policy",
+        p: `We may update this Privacy Policy from time to time to reflect changes in the service or applicable law. The current version, with its effective date, is always published on this page.`,
+      },
+      {
+        h: "19. Contact Us",
+        p: [ENTITY, ADDRESS],
+        links: [mailto(LEGAL_EMAIL)],
       },
       { h: "Effective date", p: EFFECTIVE },
     ],

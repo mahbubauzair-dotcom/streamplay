@@ -228,25 +228,39 @@ export function InfoDialogHost() {
                 {legal.title}
               </h2>
               <div className="mt-4 space-y-3.5 text-[13.5px] text-white/75">
-                {legal.sections.map((row, i) => (
-                  <div key={i}>
-                    {row.h && <h3 className="mb-1 font-semibold text-white">{row.h}</h3>}
-                    <p>{row.p}</p>
-                    {row.links && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {row.links.map((l) => (
-                          <a
-                            key={l.href}
-                            href={l.href}
-                            className="text-xs font-semibold text-[#ff567a] underline-offset-4 hover:underline"
-                          >
-                            {l.label} →
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
+                {legal.sections.map((row, i) => {
+                  const paras = Array.isArray(row.p) ? row.p : row.p ? [row.p] : [];
+                  return (
+                    <div key={i}>
+                      {row.h && <h3 className="mb-1 font-semibold text-white">{row.h}</h3>}
+                      {paras.map((t, j) => (
+                        <p key={j} className={j > 0 ? "mt-2" : undefined}>
+                          {t}
+                        </p>
+                      ))}
+                      {row.list && row.list.length > 0 && (
+                        <ul className="mt-1 list-disc space-y-1 pl-5">
+                          {row.list.map((t, j) => (
+                            <li key={j}>{t}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {row.links && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {row.links.map((l) => (
+                            <a
+                              key={l.href}
+                              href={l.href}
+                              className="text-xs font-semibold text-[#ff567a] underline-offset-4 hover:underline"
+                            >
+                              {l.label} →
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </>
           )}
