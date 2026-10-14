@@ -5,101 +5,11 @@ import type { CatalogMeta } from "./types"
 
 // ---------- hash router ----------
 
-export type Route =
-  | { name: "home" }
-  | { name: "browse"; params: BrowseQuery }
-  | { name: "admin" }
-  | { name: "seo" }
-  | { name: "watch"; id: string }
-  | { name: "favorites" }
-  | { name: "movies"; params: MoviesQuery }
-  | { name: "series"; params: SeriesQuery }
-  | { name: "movie"; id: string }
-  | { name: "show"; id: string; play: string }
-
-export interface BrowseQuery {
-  q: string
-  country: string
-  category: string
-  lang: string
-  quality: string
-  sort: string
-  verified: boolean
-}
-
-export interface MoviesQuery {
-  q: string
-  cat: string
-  lang: string
-  sort: string
-}
-
-export interface SeriesQuery {
-  q: string
-  lang: string
-  sort: string
-}
-
-export function parseHash(hash: string): Route {
-  const h = hash.replace(/^#/, "")
-  const [pathPart, queryPart] = h.split("?")
-  const sp = new URLSearchParams(queryPart ?? "")
-  if (pathPart.startsWith("/watch/")) {
-    const id = decodeURIComponent(pathPart.slice("/watch/".length))
-    if (id) return { name: "watch", id }
-  }
-  if (pathPart === "/browse") {
-    return {
-      name: "browse",
-      params: {
-        q: sp.get("q") ?? "",
-        country: sp.get("country") ?? "",
-        category: sp.get("category") ?? "",
-        lang: sp.get("lang") ?? "",
-        quality: sp.get("quality") ?? "",
-        sort: sp.get("sort") ?? "relevance",
-        verified: sp.get("verified") === "1",
-      },
-    }
-  }
-  if (pathPart === "/favorites") return { name: "favorites" }
-  if (pathPart === "/admin/streams" || pathPart === "/admin") return { name: "admin" }
-  if (pathPart === "/admin/seo") return { name: "seo" }
-  if (pathPart === "/movies") {
-    return {
-      name: "movies",
-      params: {
-        q: sp.get("q") ?? "",
-        cat: sp.get("cat") ?? "",
-        lang: sp.get("lang") ?? "",
-        sort: sp.get("sort") ?? "newest",
-      },
-    }
-  }
-  if (pathPart === "/series") {
-    return {
-      name: "series",
-      params: {
-        q: sp.get("q") ?? "",
-        lang: sp.get("lang") ?? "",
-        sort: sp.get("sort") ?? "az",
-      },
-    }
-  }
-  if (pathPart.startsWith("/movie/")) {
-    const id = decodeURIComponent(pathPart.slice("/movie/".length))
-    if (id) return { name: "movie", id }
-  }
-  if (pathPart.startsWith("/show/")) {
-    const id = decodeURIComponent(pathPart.slice("/show/".length))
-    if (id) return { name: "show", id, play: sp.get("play") ?? "" }
-  }
-  return { name: "home" }
-}
-
-export function hrefFor(route: string): string {
-  return `#${route}`
-}
+// Routing primitives live in ./routes.ts (pure module shared with the
+// server-rendered catch-all page). Re-exported here for backward
+// compatibility with existing client imports.
+export type { Route, BrowseQuery, MoviesQuery, SeriesQuery } from "./routes"
+export { parseHash } from "./routes"
 
 // ---------- store ----------
 

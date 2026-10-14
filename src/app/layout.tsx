@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { PwaRegister } from "@/components/tv/pwa-register";
+import { MobileBottomNav } from "@/components/navigation/MobileBottomNav";
 import { absoluteUrl } from "@/lib/seo/site";
 
 const geistSans = Geist({
@@ -82,6 +83,9 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} antialiased bg-background text-foreground min-h-screen flex flex-col`}
       >
         {children}
+        {/* Mobile bottom bar for the public pages. Self-hides on SPA paths,
+            which render their own in-app bar — no double navigation. */}
+        <MobileBottomNav />
         <Toaster position="bottom-right" />
         <PwaRegister />
       </body>

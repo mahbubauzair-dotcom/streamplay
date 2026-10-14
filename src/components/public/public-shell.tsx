@@ -57,6 +57,8 @@ export function PublicShell({ children }: { children: ReactNode }) {
           </Link>
         </nav>
       </footer>
+      {/* spacer so the fixed mobile bottom bar never covers the footer */}
+      <div aria-hidden className="h-[64px] md:hidden" />
     </div>
   );
 }

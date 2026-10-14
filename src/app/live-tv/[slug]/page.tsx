@@ -84,7 +84,7 @@ export default async function ChannelDetailPage({ params }: Params) {
               )}
             </div>
             <a
-              href={`/#/watch/${ch.id}`}
+              href={`/watch/${encodeURIComponent(ch.id)}`}
               className="mt-5 flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E5093A] to-[#C20442] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-rose-950/50 transition-transform hover:scale-[1.03] active:scale-95"
             >
               <span aria-hidden>●</span> Watch Live on StreamPlay
