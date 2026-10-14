@@ -381,3 +381,36 @@ Stage Summary:
 - Production streams the owner's paid IPTV lineup (13.6K live channels) through a credential-hidden relay pool; capacity = 3 concurrent viewers (1 per line)
 - Ops: /admin/iptv shows per-line live status; ingest rerun = build_xtream_merge.py with fresh player_api dumps + redeploy data files
 - Owner-side pending: unban 3dc57be7/7bd69cb1 if wanted; add more full-bouquet lines to XTREAM_LINES to scale capacity; expired lines (Nov 02/04/05) need renewal or pool shrinks automatically in status but must be pruned from env
+
+---
+Task ID: 11
+Agent: main (Super Z)
+Task: Custom player + seven-line connection pool with failover + free auth + login reminder (feature branch, PREVIEW ONLY)
+
+Work Log:
+- Owner-supplied panel screenshot mapped all SEVEN lines (panel order): 3dc57be7, 1ae12fb9, 3fa35bc1, 7bd69cb1, 9ca33be7, 9ef15ac8, 8fc12ea6
+- data migration: synthetic host xtream.live.internal -> sp-pool.internal across 13,673 provider sources (scripts/migrate_provider_host.py, backup data/.backup-*/); leak scan CLEAN
+- NEW src/lib/provider/* (server-only, xtream.ts DELETED):
+  - config.ts: STREAMPLAY_PROVIDER_BASE_URL + STREAMPLAY_LINE_{1..7}_USER/_PASS (+optional _MAX_CONN, default 1); credential-free slot descriptions
+  - pool.ts: Connection Pool Manager — per-line state (ok/cooldown/dead/unconfigured), slot LEASES (TTL 5min, stream affinity, provisional acquire in selectLine closes select->fetch race), escalating cooldowns (30s->10min), auth-fail retirement, sanitized failover event ring, global single-flight health gate
+  - upstream.ts: failover manifest fetch (max 3 lines), manual redirect hops w/ SSRF validation (reuses seo/ssrf isPrivateHost), panel body-sniffing classifier: "credentials were not accepted" 403 => auth_invalid (LINE fault, failover); "No server is currently able to play" 503 => content_gone (channel dead, report, NO cycling); bare 403/451 => region_locked (report, NO cycling); connections-full sniff => failover
+  - media-tokens.ts: HMAC-signed /via/ tokens (payload.iat36.sig), 6h expiry, skew guard, SSRF-validated unpack
+  - health.ts: player_api.php account checks (NO video streams -> no slot consumption), per-instance health cache
+- stream-proxy: provider branch (/live/<sid> -> 7-line failover; /via/<token> -> lease renewal + guarded relay) + unchanged public-source branch; sanitized JSON errors with X-Stream-Error-Category (451 region / 404 gone / 429 busy)
+- admin: /api/admin/iptv rewritten (GET snapshot + POST health-check, adminTokenOk gate, 7 slots + events, zero secrets); view-iptv.tsx rewritten as Connection Pool dashboard (slot cards, cooldown countdowns, failover history, Refresh/Run health check)
+- players: video-player.tsx + DVR/VOD scrub bar + playback clock + buffered bar + relay-status error mapping (451/404/429) + position preservation across recoverable failures + stale-source teardown (removeAttribute+load); vod-player.tsx + hls.js w/ quality menu, bounded auto-retry (1) w/ resume, messageForStatus
+- free auth (Supabase): @supabase/supabase-js + @supabase/ssr; browser client (NEXT_PUBLIC_SUPABASE_*), useAuth hook, openAuthDialog event bus; auth-dialog.tsx (Google OAuth, email signup w/ confirm-password + anti-enumeration wording, email sign-in, phone OTP w/ 60s resend cooldown, forgot password, ToS/PP links); /auth/callback exchanges code into cookies (same-site `next` only); navbar account chip (avatar dropdown + sign-out, mobile sign-in)
+- login reminder: /api/app-config (reminder seconds clamped 300-600 default 420 + mode A/B + authConfigured); login-reminder.tsx counts ONLY genuine playback (playing + readyState>=3, not paused/waiting), once per browser session, Option A (default, keep watching) / Option B (pause & ask, clean resume on cancel or sign-in); zero password/OTP inside player; mounted in both players
+- tests: +30 (provider-pool 17, provider-tokens 8, reminder-config 5) -> suite 95/95 PASS; eslint clean on all touched files; build green
+- local e2e (standalone + inline env): manifest 200 via line rotation, 5.17MB segment mp2t, dead channel -> 451/404 reports w/o cycling, REAL failover proven with sabotaged line-2 pass (line1 banned 401 -> dead, line2 403-creds -> dead, line3 200), all-busy -> honest 429, health check: 5/7 Active (line1 Banned, line4 Invalid credentials per panel), regressions green (public relay, zeo VOD, deep links, /auth/callback 307)
+- panel learnings pinned in tests: 403 creds-not-accepted vs bare 403; 503 no-server-body
+- Vercel env: 20 new vars (7x2 STREAMPLAY_LINE_*, BASE_URL, MEDIA_KEY, NEXT_PUBLIC_SUPABASE_URL/ANON_KEY, reminder seconds/mode) prod+preview+dev; XTREAM_* LEFT IN PLACE until production approval (prod still runs old bridge)
+- branch feat/player-pool-auth @ 92e6c30 pushed (surgical worktree from ceebef1; secrets scan 0 hits incl. hostname/cred literals scrubbed from scripts/tests); Vercel PREVIEW dpl_6X1skxHMn3THUXFrnhqTBKBUNYbj READY
+- live preview verify: routes 200, app-config OK, provider manifest 200 (X-Stream-Line: 2), 3MB segment mp2t, admin gate 401 bogus, leak scan CLEAN
+
+Stage Summary:
+- PREVIEW LIVE: https://streamplay-bihvjkbz9-branify.vercel.app (feature branch, NOT production)
+- Production untouched: remote main = ceebef1 (old xtream bridge still serving pb- channels); production deploy AWAITING OWNER APPROVAL
+- Panel reality: 5/7 lines Active (cap ~5 concurrent viewers); line1 Banned; line4 Invalid credentials (panel font 1/l ambiguity suspected - owner should verify 7bd69cb1/1bf53ce4 in the reseller panel)
+- Owner-side auth setup remaining: Supabase dashboard -> enable Google provider (client id GOOGLE_OAUTH_CLIENT_ID exists in Vercel; secret goes in Supabase) + add https://<ref>.supabase.co/auth/v1/callback to GCP redirect URIs; email confirm setting; phone OTP needs an SMS provider (Twilio) or the tab will honestly error
+- After approval + prod deploy: delete XTREAM_HOST/XTREAM_LINES/XTREAM_SIGN_KEY from Vercel
