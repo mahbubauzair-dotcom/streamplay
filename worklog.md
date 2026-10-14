@@ -301,3 +301,19 @@ Work Log:
 Stage Summary:
 - Privacy policy now comprehensively discloses Google user data handling (owner-only, read-only Search Console scope) and is linked from homepage + public pages footers.
 - Owner next: click Retry/resubmit in the Google Auth Platform verification/publish flow; also complete the pending GSC OAuth redirect URI (Clients -> Streamplay -> https://stream.playbeatdigital.store/api/admin/seo/gsc/callback) if not yet done.
+
+---
+Task ID: 23
+Agent: Super Z (main)
+Task: Merge Limited Use disclosure from owner's pasted template into the honest privacy policy; deploy.
+
+Work Log:
+- Owner pasted a Gemini-generated privacy page containing a useful Google Limited Use clause but also fabricated claims (Google profile sign-in, cross-device watchlist sync, JWT sessions, privacy@ email, 7-day SLA) — none exist in the app; deploying them would contradict actual scopes/practices and risk verification rejection.
+- Merged the good parts into legal-drafts.ts: new "Google API Services User Data Policy — Limited Use" section (adherence statement + link to developers.google.com policy); "no sale" extended to rent/lease; human-access exception for security incidents; deletion-request contact line (honest, no fabricated SLA).
+- Footer link confirmed in place (real anchors /privacy-policy/ + /terms-of-service/ on homepage via FooterLink href).
+- Build current; local verify OK (3001); surgical push 718b513..73db70f (legal-drafts.ts only, secrets excluded); deploy dpl_HsAW71BM6pQKTSyWyYTZSC9CPouc -> READY; live verify: all 5 markers OK, home/terms/privacy 200, homepage anchor present.
+- Committed locally.
+
+Stage Summary:
+- Privacy policy now includes the Limited Use adherence clause Google reviewers look for, with truthful owner-only read-only Search Console disclosures.
+- Owner next: Retry in Google verification; add OAuth redirect URI if still pending; if Google sign-in is genuinely planned as a future feature, the OAuth client scopes + policy + app must all change together (ask first).
