@@ -438,3 +438,24 @@ Stage Summary:
 - Line 4 configured on all Vercel targets with corrected pass; classified account_banned (pre-activation) - after 18 Oct it should flip to Active on next health check / fresh serverless instance and join rotation (cap ~6 concurrent lines then, if all others stay Active)
 - Admin dashboard (/admin/iptv) will show: LINE 4 [stariptv], Scheduled activation 2026-10-18, Panel: Banned
 - Production deploy of feat/player-pool-auth (player + pool + auth + reminder + these fixes) still AWAITING OWNER APPROVAL
+
+---
+Task ID: 13
+Agent: main (Super Z)
+Task: Owner UI report on /webseries detail page — "no back arrow on top" + "header menu different from other pages"
+
+Work Log:
+- Root cause: public SEO pages (PublicShell) had their own minimal chrome — nav "Home/Movies/Webseries/Live TV/Browse", plain logo, no actions — while the in-app navbar (navbar.tsx) renders "Home/Watch/Live TV/Movies/Webseries/My List/Devices" with search/sign-in/gradient wordmark; in-app detail views (view-show/view-movie/view-watch) have a "← Back" pill but public detail pages had only breadcrumbs
+- New src/components/public/public-nav.tsx ("use client"): mirrors app navbar exactly — same 6 labels in same order (Devices omitted: it is a dialog, not a route; My List links into the app at /#/favorites), same red active-underline via usePathname, same hamburger below 900px (Escape/resize close), all entries crawlable anchors, SSR-safe
+- public-shell.tsx: header now uses the app wordmark (icon-192 + Poppins font-wordmark + gradient "Play"), app navbar surface (oklch bg, border-white/8, h-16, max-w-[1440px]); footer follows same menu contract; new exported BackLink(href, label="Back") server component (ArrowLeft, hover brighten) — plain link, not history.back(), so it works from search engines/shared links too; PageIntro gained optional backHref
+- Back arrows wired on all 4 public detail pages: /webseries/[slug]→/webseries/, /movies/[slug]→/movies/, /live-tv/[slug]→/live-tv/, /live-tv/category/[slug]→/live-tv/ via PageIntro backHref
+- Owner also flagged broken S.W.A.T poster in the same screenshot: catalog logo (image.tmdb.org) now proxies 200 image/webp 77KB after Task 12 allowlist fix — was the pre-fix deployment
+- tests/public-shell-consistency.test.ts (13 tests): pins nav labels/order parity with app navbar, real-anchor-only entries, hamburger breakpoints, wordmark/header surface, footer contract, BackLink presence + position above breadcrumb on all 4 detail pages
+- Full suite 116/116, eslint clean, build green; shredded stray .vercel-env-dump.json (encrypted env cache, untracked)
+- Surgical push feat/player-pool-auth aace115..44e4c1b (7 files); preview dpl_ACyVx6miEasGatg1iqCCVLnognAN READY
+- Live verification on preview: /webseries/s-w-a-t-1669/ 200 + back arrow + My List nav + active underline; /movies/102-dalmatians-785430/ 200 + back; /live-tv/riccanzaplutotv-xx/ 200 + back; /live-tv/category/general/ 200 + back; list pages + privacy-policy 200; secret scan on served HTML: 0 matches
+- Production untouched: stream.playbeatdigital.store still serves old chrome (Home/Movies/Webseries/Live TV/Browse, no back arrows)
+
+Stage Summary:
+- Preview (feature branch) now: public header identical to app navbar (labels/order/wordmark/active states), all public detail pages have the app-style "← Back" arrow, S.W.A.T poster loads
+- Production deploy of the full feature branch (player + pool + auth + these UI fixes) STILL AWAITING OWNER APPROVAL — production keeps the old chrome until then
