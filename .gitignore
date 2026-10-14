@@ -7,3 +7,6 @@ next-env.d.ts
 preview-server.log
 data/zeo/zeo.db
 *.log
+
+# local env files (never commit)
+.env*.local

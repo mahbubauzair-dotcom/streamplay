@@ -13,6 +13,7 @@ import { ViewSeries } from "@/components/views/view-series"
 import { ViewMovie } from "@/components/views/view-movie"
 import { ViewShow } from "@/components/views/view-show"
 import { ViewAdmin } from "@/components/views/view-admin"
+import { ViewIptv } from "@/components/views/view-iptv"
 import { ViewSeo } from "@/components/views/view-seo"
 import { InfoDialogHost } from "@/components/tv/info-dialogs"
 import { BottomNav } from "@/components/tv/bottom-nav"
@@ -38,7 +39,7 @@ export function AppShell({ initialRoute }: { initialRoute?: Route }) {
   // is unchanged. Deep-link paths (/admin/seo, …) additionally send a real
   // noindex from the server.
   useEffect(() => {
-    const isAdminView = route.name === "admin" || route.name === "seo"
+    const isAdminView = route.name === "admin" || route.name === "seo" || route.name === "iptv"
     const id = "sp-view-robots"
     let el = document.getElementById(id) as HTMLMetaElement | null
     if (isAdminView) {
@@ -90,6 +91,7 @@ export function AppShell({ initialRoute }: { initialRoute?: Route }) {
         {route.name === "show" && <ViewShow key={`show-${route.id}-${route.play}`} id={route.id} play={route.play} />}
         {route.name === "admin" && <ViewAdmin key="admin" />}
         {route.name === "seo" && <ViewSeo key="seo" />}
+        {route.name === "iptv" && <ViewIptv key="iptv" />}
       </main>
       <Footer />
       <SearchPalette />
