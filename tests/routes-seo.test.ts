@@ -24,6 +24,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { parseHash, useStreamPlay } from "../src/lib/store"
+import { parsePath, pathForRoute, matchAppPath } from "../src/lib/routes"
 import {
   buildRegistry,
   findChannelEntry,
@@ -106,7 +107,10 @@ describe("hash router: legacy routes still parse", () => {
 // ---------------------------------------------------------------------------
 
 describe("SPA shell regression (source-level wiring)", () => {
-  const shell = () => read("src/app/page.tsx")
+  // The shell was extracted from page.tsx into its own component so both the
+  // homepage document AND the server-rendered deep-link paths ([...sp]) can
+  // mount it. page.tsx is now a thin wrapper (canonical link + AppShell).
+  const shell = () => read("src/components/tv/app-shell.tsx")
 
   test("all views remain wired in the SPA shell", () => {
     const src = shell()
@@ -129,6 +133,58 @@ describe("SPA shell regression (source-level wiring)", () => {
 
   test("admin views get noindex (best-effort, client-side)", () => {
     expect(shell()).toContain("noindex, nofollow")
+  })
+
+  test("deep-link catch-all only boots whitelisted app paths + noindex", () => {
+    const src = read("src/app/[...sp]/page.tsx")
+    expect(src).toContain("matchAppPath")
+    expect(src).toContain("notFound()")
+    expect(src).toContain("robots: { index: false, follow: false }")
+  })
+
+  test("catch-all serves /admin/seo (real path, no hash)", () => {
+    expect(matchAppPath("/admin/seo")).toBe(true)
+    expect(matchAppPath("/admin")).toBe(true)
+    expect(matchAppPath("/admin/streams")).toBe(true)
+    expect(matchAppPath("/favorites")).toBe(true)
+    expect(matchAppPath("/series")).toBe(true)
+    expect(matchAppPath("/watch/CNN.us")).toBe(true)
+    expect(matchAppPath("/movie/42")).toBe(true)
+    expect(matchAppPath("/show/77")).toBe(true)
+    // SEO pages own these paths — never boot the shell from the catch-all
+    expect(matchAppPath("/browse")).toBe(false)
+    expect(matchAppPath("/movies")).toBe(false)
+    expect(matchAppPath("/privacy-policy")).toBe(false)
+    expect(matchAppPath("/totally-made-up")).toBe(false)
+    expect(matchAppPath("/watch")).toBe(false) // needs an id
+  })
+
+  test("parsePath parity with parseHash for path-mappable routes", () => {
+    expect(parsePath("/", "")).toEqual({ name: "home" })
+    expect(parsePath("/watch/CNN.us", "")).toEqual({ name: "watch", id: "CNN.us" })
+    expect(parsePath("/movie/42", "")).toEqual({ name: "movie", id: "42" })
+    expect(parsePath("/show/77", "?play=913")).toEqual({ name: "show", id: "77", play: "913" })
+    expect(parsePath("/favorites", "")).toEqual({ name: "favorites" })
+    expect(parsePath("/admin/seo", "")).toEqual({ name: "seo" })
+    expect(parsePath("/admin", "")).toEqual({ name: "admin" })
+    expect(parsePath("/series", "?q=rio&sort=newest")).toEqual({
+      name: "series",
+      params: { q: "rio", lang: "", sort: "newest" },
+    })
+    // not app views → null (catch-all turns these into real 404s)
+    expect(parsePath("/browse", "")).toBe(null)
+    expect(parsePath("/movies", "")).toBe(null)
+    expect(parsePath("/junk", "")).toBe(null)
+  })
+
+  test("pathForRoute: clean URLs for free routes, hash preserved for SEO-owned routes", () => {
+    expect(pathForRoute({ name: "watch", id: "CNN.us" })).toBe("/watch/CNN.us")
+    expect(pathForRoute({ name: "favorites" })).toBe("/favorites")
+    expect(pathForRoute({ name: "seo" })).toBe("/admin/seo")
+    expect(pathForRoute({ name: "show", id: "77", play: "913" })).toBe("/show/77?play=913")
+    expect(pathForRoute({ name: "home" })).toBe(null)
+    expect(pathForRoute({ name: "browse", params: { q: "", country: "", category: "", lang: "", quality: "", sort: "relevance", verified: false } })).toBe(null)
+    expect(pathForRoute({ name: "movies", params: { q: "", cat: "", lang: "", sort: "newest" } })).toBe(null)
   })
 })
 

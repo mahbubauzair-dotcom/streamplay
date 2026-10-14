@@ -337,3 +337,25 @@ Stage Summary:
 - Production now serves owner-drafted numbered ToS + merged truthful Privacy Policy, both with canonical URLs and site shell intact
 - Content source remains src/lib/legal-drafts.ts (single source for public pages AND in-app dialogs)
 - Still pending on user side: add GCP OAuth redirect URI https://stream.playbeatdigital.store/api/admin/seo/gsc/callback (blocks GSC connect), click Retry on Google verification, decide Publish (recommended), rotate PAT/Vercel/OAuth secrets at wrap-up
+
+---
+Task ID: 9
+Agent: main (Super Z)
+Task: Remove # from app URLs — hybrid path router + real /admin/seo + public-pages mobile bottom nav
+
+Work Log:
+- Answered owner's question: # existed because the app was a single-route SPA; public SEO pages already used clean paths
+- Built hybrid routing: src/lib/routes.ts (pure core: parseHash/parsePath/pathForRoute/matchAppPath) shared by client shell and server page
+- /app/[...sp] catch-all server-renders the SPA shell for /watch/:id, /movie/:id, /show/:id, /favorites, /series, /admin, /admin/seo (owner-requested URL), /admin/streams; matchAppPath whitelist → everything else real-404s
+- Deep-link paths noindex; browse/movies views intentionally keep hash (paths owned by indexed SEO pages /browse/ and /movies/)
+- router.ts: navigate() pushState for path-mappable routes; legacy #/watch/x links auto-upgrade in place via history.replaceState
+- Extracted SPA shell to components/tv/app-shell.tsx (initialRoute prop kills hydration flash); page.tsx thin wrapper with / canonical
+- MobileBottomNav (components/navigation) per owner's root-layout draft: public pages only, self-hides where SPA has its own bar; PublicShell spacer; root layout mounts it
+- live-tv/[slug] CTA: /#/watch/x → /watch/x (verified live on a channel page)
+- Fixed stale preview daemon holding port 3000 (process renames to next-server — pkill by that name)
+- Worktree push 719ab22..6afb037 (11 files); Vercel dpl_BUCW3ADyAv85bFrpZrrTJbhsGD9Q READY; live verify: /admin/seo 200+noindex, /watch/x 200, junk 404, /browse/ canonical intact; bun test 65/65
+
+Stage Summary:
+- Production now serves hash-free deep links: https://stream.playbeatdigital.store/admin/seo works as a real URL
+- Old # links keep working and self-upgrade to clean paths in the address bar
+- Only in-app browse/movies tabs remain on # (SEO-page collision); option offered: rename those views under /app/ prefix if owner wants zero hash
