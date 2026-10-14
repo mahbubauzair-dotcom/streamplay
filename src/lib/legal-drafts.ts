@@ -147,6 +147,16 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
         p: `StreamPlay's public service requires no Google login and end users never sign in with Google. The only Google user data StreamPlay can access is that of the site operator who connects StreamPlay's private administration dashboard to Google Search Console. That connection is established exclusively through Google's OAuth 2.0 flow, with the operator's explicit consent on Google's consent screen, and requests only the read-only scope https://www.googleapis.com/auth/webmasters.readonly. No other Google scopes, Gmail data, Drive data or profile data are requested.`,
       },
       {
+        h: "Google API Services User Data Policy — Limited Use",
+        p: `StreamPlay's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.`,
+        links: [
+          {
+            label: "Google API Services User Data Policy",
+            href: "https://developers.google.com/terms/api-services-user-data-policy",
+          },
+        ],
+      },
+      {
         h: "What the Search Console data includes and how it is used",
         p: `For the Search Console properties the operator's Google account is authorized on, the dashboard reads: the list of Search Console sites on that account, search performance data (clicks, impressions, click-through rate and average position), the list of submitted sitemaps with their status, and indexing status from URL inspection. This data is used solely to display Search Console performance and indexing information to the operator inside the private dashboard so the operator can maintain and improve the site. It is used for no other purpose.`,
       },
@@ -156,11 +166,11 @@ export const LEGAL_DRAFTS: Record<string, LegalDraft> = {
       },
       {
         h: "We never sell, share or mine Google user data",
-        p: `We do not sell Google user data. We do not share it with third parties except as needed to deliver the service (our hosting provider Vercel processes requests in transit, and Google processes API calls under its own terms). We do not allow humans to read this data except with the operator's consent, or when required by law or security necessity. We do not use Google user data for advertising, and we do not use it to train or improve machine-learning or artificial-intelligence models.`,
+        p: `We do not sell, rent or lease Google user data. We do not share it with third parties except as needed to deliver the service (our hosting provider Vercel processes requests in transit, and Google processes API calls under its own terms). We do not allow humans to read this data except with the operator's consent, or when required by law or to investigate security incidents. We do not use Google user data for advertising, and we do not use it to train or improve machine-learning or artificial-intelligence models.`,
       },
       {
         h: "Revoking Google access",
-        p: `The operator can revoke access at any time, in either of two ways: disconnecting Search Console in the private dashboard, which deletes the stored refresh token immediately; or via Google Account → Security → Third-party apps with account access (myaccount.google.com/permissions). After revocation StreamPlay can no longer read any Search Console data. Questions about this policy or our data practices can be sent to our privacy contact above.`,
+        p: `The operator can revoke access at any time, in either of two ways: disconnecting Search Console in the private dashboard, which deletes the stored refresh token immediately; or via Google Account → Security → Third-party apps with account access (myaccount.google.com/permissions). After revocation StreamPlay can no longer read any Search Console data. Data deletion requests concerning the operator connection are handled promptly — send them to our privacy contact above. Questions about this policy or our data practices can also be sent there.`,
       },
       { h: "Effective date", p: EFFECTIVE },
     ],
