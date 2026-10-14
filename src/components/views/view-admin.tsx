@@ -10,7 +10,7 @@
  * instead of pretending.
  */
 import { useCallback, useEffect, useState } from "react"
-import { Eye, EyeOff, Gauge, RefreshCw, Search, ShieldCheck } from "lucide-react"
+import { Eye, EyeOff, Gauge, Radio, RefreshCw, Search, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -173,6 +173,9 @@ export function ViewAdmin() {
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => navigate("#/admin/seo")} className="rounded-full border-white/15 bg-white/5">
             <Gauge className="mr-2 h-4 w-4" /> SEO Audit
+          </Button>
+          <Button variant="outline" onClick={() => navigate("/admin/iptv")} className="rounded-full border-white/15 bg-white/5">
+            <Radio className="mr-2 h-4 w-4" /> IPTV Line
           </Button>
           <Button
             variant="outline"

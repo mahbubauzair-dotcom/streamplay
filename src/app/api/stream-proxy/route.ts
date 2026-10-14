@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
 import { isAllowedProxyHost, resolveProxyHeaders } from "@/lib/catalog"
+import {
+  desanitizeXtreamUrl,
+  isXtreamPublicHost,
+  resolveXtreamUpstream,
+  sanitizeXtreamUrl,
+  toPublicXtreamUrl,
+} from "@/lib/xtream"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -29,7 +36,12 @@ function resolveRelative(base: string, rel: string): string | null {
   }
 }
 
-function rewriteManifest(text: string, baseUrl: string, ch: string): string {
+function rewriteManifest(
+  text: string,
+  baseUrl: string,
+  ch: string,
+  mapUrl?: (abs: string) => string
+): string {
   const lines = text.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
@@ -44,15 +56,27 @@ function rewriteManifest(text: string, baseUrl: string, ch: string): string {
           if (!rawUri || rawUri.startsWith("data:")) return match
           const abs = resolveRelative(baseUrl, rawUri)
           if (!abs) return match
-          return match.slice(0, match.indexOf('"') + 1) + proxyUrl(ch, abs) + '"'
+          return match.slice(0, match.indexOf('"') + 1) + (mapUrl ? mapUrl(abs) : proxyUrl(ch, abs)) + '"'
         }
       )
     } else {
       const abs = resolveRelative(baseUrl, trimmed)
-      if (abs) lines[i] = proxyUrl(ch, abs)
+      if (abs) lines[i] = mapUrl ? mapUrl(abs) : proxyUrl(ch, abs)
     }
   }
   return lines.join("\n")
+}
+
+/**
+ * Map an upstream (post-redirect) absolute url back into client-safe space.
+ * Xtream upstreams embed the line credentials in the path — they must never
+ * reach the browser, so prefer the synthetic-host mapping and fall back to
+ * marker-sanitizing the credentials out of the raw url.
+ */
+function mapXtreamUrl(ch: string, abs: string): string {
+  const pub = toPublicXtreamUrl(abs)
+  if (pub) return proxyUrl(ch, pub)
+  return proxyUrl(ch, sanitizeXtreamUrl(abs))
 }
 
 export async function GET(req: NextRequest) {
@@ -69,11 +93,38 @@ export async function GET(req: NextRequest) {
   if (target.protocol !== "https:" && target.protocol !== "http:") {
     return NextResponse.json({ error: "Unsupported protocol" }, { status: 400 })
   }
-  if (!ch || !isAllowedProxyHost(target.hostname)) {
+
+  // --- Xtream bridge: synthetic catalog urls + sanitized child urls --------
+  // The catalog references http://xtream.live.internal/live/<id>.m3u8 and
+  // rewritten manifests may reference marker-sanitized child urls; both are
+  // resolved to the real upstream here, server-side, before any fetch.
+  let upstreamUrlStr = rawUrl
+  let isXtream = false
+  if (isXtreamPublicHost(target.hostname)) {
+    const real = resolveXtreamUpstream(rawUrl)
+    if (!real) {
+      return NextResponse.json({ error: "IPTV source not configured" }, { status: 502 })
+    }
+    upstreamUrlStr = real
+    isXtream = true
+  } else {
+    const desanitized = desanitizeXtreamUrl(rawUrl)
+    if (desanitized) {
+      try {
+        target = new URL(desanitized)
+        upstreamUrlStr = desanitized
+        isXtream = true
+      } catch {
+        return NextResponse.json({ error: "Invalid url" }, { status: 400 })
+      }
+    }
+  }
+
+  if (!ch || (!isXtream && !isAllowedProxyHost(target.hostname))) {
     return NextResponse.json({ error: "Host not allowed" }, { status: 403 })
   }
 
-  const headers = resolveProxyHeaders(ch, target.toString())
+  const headers = resolveProxyHeaders(ch, rawUrl)
   // Extension-only detection is unreliable (shorteners, extension-less manifests);
   // content-type after redirect-following is the robust signal.
   const maybeManifest = /\.m3u8?(\?|$)/i.test(target.pathname)
@@ -94,7 +145,7 @@ export async function GET(req: NextRequest) {
 
   let upstream: Response
   try {
-    upstream = await fetch(target.toString(), {
+    upstream = await fetch(upstreamUrlStr, {
       headers: upstreamHeaders,
       redirect: "follow",
       signal: controller.signal,
@@ -108,7 +159,7 @@ export async function GET(req: NextRequest) {
 
   const contentType = upstream.headers.get("content-type") ?? ""
   // Final URL after redirects — the correct base for resolving relative URIs.
-  const finalUrl = upstream.url || target.toString()
+  const finalUrl = upstream.url || upstreamUrlStr
   const isManifest =
     maybeManifest || contentType.includes("mpegurl") || contentType.includes("/m3u")
 
@@ -126,7 +177,9 @@ export async function GET(req: NextRequest) {
         { status: upstream.status === 404 ? 404 : 502 }
       )
     }
-    const rewritten = rewriteManifest(text, finalUrl, ch)
+    const rewritten = isXtream
+      ? rewriteManifest(text, finalUrl, ch, (abs) => mapXtreamUrl(ch, abs))
+      : rewriteManifest(text, finalUrl, ch)
     return new NextResponse(rewritten, {
       status: upstream.status,
       headers: {

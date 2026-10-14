@@ -276,6 +276,11 @@ export function isAllowedProxyHost(hostname: string): boolean {
   return load().allHosts.has(hostname)
 }
 
+/** Number of channels whose id starts with the given prefix (e.g. "pb-" for the PlayBeat IPTV ingest). */
+export function countChannelsByIdPrefix(prefix: string): number {
+  return load().channels.reduce((n, c) => (c.id.startsWith(prefix) ? n + 1 : n), 0)
+}
+
 /** Hosts that logos in the catalog are allowed to come from. */
 export function getLogoHosts(): Set<string> {
   const hosts = load().meta.logoHosts as string[] | undefined

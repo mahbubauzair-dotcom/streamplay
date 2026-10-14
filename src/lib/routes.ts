@@ -11,6 +11,7 @@
  *     /favorites            My List
  *     /admin  /admin/seo    operator admin + SEO panel (noindex)
  *     /admin/streams        operator streams panel (renders admin view)
+ *     /admin/iptv           operator IPTV line status panel (noindex)
  *     /series               web-series browser (no public-page collision)
  *
  *   Hash views (kept intentionally — the path is owned by an indexed SEO page
@@ -27,6 +28,7 @@ export type Route =
   | { name: "browse"; params: BrowseQuery }
   | { name: "admin" }
   | { name: "seo" }
+  | { name: "iptv" }
   | { name: "watch"; id: string }
   | { name: "favorites" }
   | { name: "movies"; params: MoviesQuery }
@@ -83,6 +85,7 @@ export function parseHash(hash: string): Route {
   if (pathPart === "/favorites") return { name: "favorites" }
   if (pathPart === "/admin/streams" || pathPart === "/admin") return { name: "admin" }
   if (pathPart === "/admin/seo") return { name: "seo" }
+  if (pathPart === "/admin/iptv") return { name: "iptv" }
   if (pathPart === "/movies") {
     return {
       name: "movies",
@@ -126,6 +129,7 @@ export function parsePath(pathname: string, search: string): Route | null {
   if (pathname === "/favorites") return { name: "favorites" }
   if (pathname === "/admin" || pathname === "/admin/streams") return { name: "admin" }
   if (pathname === "/admin/seo") return { name: "seo" }
+  if (pathname === "/admin/iptv") return { name: "iptv" }
   if (pathname === "/series") {
     return {
       name: "series",
@@ -172,6 +176,8 @@ export function pathForRoute(r: Route): string | null {
       return "/admin"
     case "seo":
       return "/admin/seo"
+    case "iptv":
+      return "/admin/iptv"
     case "series": {
       const qs = new URLSearchParams()
       if (r.params.q) qs.set("q", r.params.q)
@@ -194,6 +200,7 @@ export function matchAppPath(pathname: string): boolean {
     pathname === "/admin" ||
     pathname === "/admin/seo" ||
     pathname === "/admin/streams" ||
+    pathname === "/admin/iptv" ||
     pathname === "/series"
   ) {
     return true
