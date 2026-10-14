@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PublicShell, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
+import { PublicShell, BackLink, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
 import { buildRegistry, findChannelEntry, getChannelRecord, categoryLabel } from "@/lib/seo/registry";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
@@ -64,6 +64,7 @@ export default async function ChannelDetailPage({ params }: Params) {
         ])
       )} />
       <div className="mx-auto max-w-[1100px] px-5 pb-20 pt-10 md:px-12">
+        <BackLink href="/live-tv/" />
         <nav aria-label="Breadcrumb" className="mb-6 text-xs text-white/50">
           <ol className="flex flex-wrap items-center gap-1.5">
             <li><Link href="/" className="hover:text-white">Home</Link></li>

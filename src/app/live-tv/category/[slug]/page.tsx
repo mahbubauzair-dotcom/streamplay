@@ -51,6 +51,7 @@ export default async function CategoryPage({ params }: Params) {
       )} />
       <PageIntro
         h1={entry.h1}
+        backHref="/live-tv/"
         crumbs={[
           { name: "Home", href: "/" },
           { name: "Live TV", href: "/live-tv/" },
