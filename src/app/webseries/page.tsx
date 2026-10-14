@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PublicShell, PageIntro, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
-import { buildRegistry, getSeriesRecord } from "@/lib/seo/registry";
+import { buildRegistry, featuredSeriesEntries } from "@/lib/seo/registry";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
 
@@ -28,9 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function WebseriesPage() {
   const reg = buildRegistry();
   const entry = reg.landings[ENTRY_INDEX];
-  const featured = [...reg.series]
-    .sort((a, b) => b.title.localeCompare(a.title))
-    .slice(0, 48);
+  // English/Latin-script titles first, largest catalogs first — the previous
+  // Z→A sort surfaced CJK/Arabic originals at the top of the wall.
+  const featured = featuredSeriesEntries(reg.series);
 
   return (
     <PublicShell>
@@ -57,18 +57,15 @@ export default function WebseriesPage() {
       />
       <GridWrap>
         <CardGrid>
-          {featured.map((e) => {
-            const s = getSeriesRecord(e.seriesId!);
-            return (
-              <PosterCard
-                key={e.slug}
-                href={e.url}
-                title={e.h1}
-                sub={s ? `${s.eps} episode${s.eps === 1 ? "" : "s"}` : undefined}
-                img={e.ogImage}
-              />
-            );
-          })}
+          {featured.map((e) => (
+            <PosterCard
+              key={e.slug}
+              href={e.url}
+              title={e.h1}
+              sub={e.eps != null ? `${e.eps} episode${e.eps === 1 ? "" : "s"}` : undefined}
+              img={e.ogImage}
+            />
+          ))}
         </CardGrid>
         <SectionNote>
           Series information is generated from verified catalog fields (title, release year,

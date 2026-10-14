@@ -12,7 +12,9 @@ import "server-only"
  *   STREAMPLAY_LINE_7_USER / STREAMPLAY_LINE_7_PASS
  *
  * Optional per-line overrides (not required):
- *   STREAMPLAY_LINE_<n>_MAX_CONN   provider connection cap for the line (default 1)
+ *   STREAMPLAY_LINE_<n>_MAX_CONN     provider connection cap for the line (default 1)
+ *   STREAMPLAY_LINE_<n>_LABEL        safe display alias for dashboards (no secrets)
+ *   STREAMPLAY_LINE_<n>_ACTIVE_FROM  YYYY-MM-DD the line is scheduled to go live
  *
  * SECURITY CONTRACT
  * - Credentials NEVER leave this module / the server process.
@@ -36,6 +38,10 @@ export interface ProviderLine {
   pass: string
   /** maximum simultaneous provider connections allowed on this line */
   maxConn: number
+  /** safe display alias (sanitized) — never contains credentials */
+  label: string | null
+  /** YYYY-MM-DD the line is scheduled to go live (dashboard hint only) */
+  activeFrom: string | null
 }
 
 export interface ProviderConfig {
@@ -50,6 +56,22 @@ export interface ProviderConfig {
 
 function envStr(name: string): string {
   return (process.env[name] ?? "").trim()
+}
+
+/** Safe display alias — stripped to a tiny charset so it can never carry
+ * credentials, URLs or markup; shown next to the slot id on dashboards. */
+export function sanitizeLineLabel(raw: string): string | null {
+  const t = raw.replace(/[^A-Za-z0-9 ._\-]/g, "").trim().slice(0, 24)
+  return t || null
+}
+
+/** Optional scheduled activation date (YYYY-MM-DD, calendar-validated).
+ * Lets the dashboard explain a line that is known to start later instead of
+ * showing a bare "banned" status. */
+export function parseActiveFrom(raw: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
+  const d = new Date(`${raw}T00:00:00Z`)
+  return Number.isNaN(d.getTime()) ? null : raw
 }
 
 export function normalizeBaseUrl(raw: string): string | null {
@@ -80,7 +102,14 @@ export function getProviderConfig(): ProviderConfig {
     if (user && pass) {
       const maxRaw = Number(envStr(`STREAMPLAY_LINE_${id}_MAX_CONN`))
       const maxConn = Number.isFinite(maxRaw) && maxRaw >= 1 && maxRaw <= 8 ? Math.floor(maxRaw) : 1
-      lines.push({ id, user, pass, maxConn })
+      lines.push({
+        id,
+        user,
+        pass,
+        maxConn,
+        label: sanitizeLineLabel(envStr(`STREAMPLAY_LINE_${id}_LABEL`)),
+        activeFrom: parseActiveFrom(envStr(`STREAMPLAY_LINE_${id}_ACTIVE_FROM`)),
+      })
     } else {
       missing.push(id)
     }
@@ -111,7 +140,13 @@ export function resetProviderConfigCache(): void {
  * admin dashboard is allowed to know before health checks run.
  */
 export function describeSlots(): {
-  slots: { id: number; configured: boolean; maxConn?: number }[]
+  slots: {
+    id: number
+    configured: boolean
+    maxConn?: number
+    label?: string | null
+    activeFrom?: string | null
+  }[]
   configuredCount: number
   missing: number[]
   providerConfigured: boolean
@@ -120,7 +155,9 @@ export function describeSlots(): {
   const byId = new Map(cfg.lines.map((l) => [l.id, l]))
   const slots = LINE_IDS.map((id) => {
     const l = byId.get(id)
-    return l ? { id, configured: true, maxConn: l.maxConn } : { id, configured: false }
+    return l
+      ? { id, configured: true, maxConn: l.maxConn, label: l.label, activeFrom: l.activeFrom }
+      : { id, configured: false }
   })
   return {
     slots,

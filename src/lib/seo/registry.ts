@@ -85,6 +85,8 @@ export interface RegistryEntry {
   warnings: string[];
   movieId?: number;
   seriesId?: number;
+  /** verified episode count — series entries only (featured-wall ordering) */
+  eps?: number;
   channelId?: string;
   categoryKey?: string;
 }
@@ -324,6 +326,7 @@ function seriesEntry(s: SeriesRec): RegistryEntry {
     sourceFields: ["name", "year", "langs", "eps", "seasons", "logo"],
     warnings: [SYNOPSIS_WARNING],
     seriesId: s.id,
+    eps: s.eps,
   };
 }
 
@@ -541,6 +544,26 @@ export function buildRegistry(): SeoRegistry {
 
   g.__spSeoRegistry = { at: Date.now(), reg };
   return reg;
+}
+
+// ---------- featured-wall selection ----------
+
+/** First visible character is basic Latin (letters/digits/punctuation).
+ * The catalog also contains CJK/Arabic original-language titles; public
+ * featured walls must not surface those at the very top by default. */
+export function isBasicLatinTitle(title: string): boolean {
+  const c = title.trimStart().charCodeAt(0);
+  return c > 0x20 && c < 0x7f;
+}
+
+/** Featured wall for /webseries/: Latin-script titles first, then the
+ * largest catalogs (most episodes), title as deterministic tiebreak.
+ * Uses only verified catalog fields. */
+export function featuredSeriesEntries(all: RegistryEntry[], limit = 48): RegistryEntry[] {
+  return all
+    .filter((e) => e.eps != null && isBasicLatinTitle(e.title))
+    .sort((a, b) => b.eps! - a.eps! || a.title.localeCompare(b.title))
+    .slice(0, limit);
 }
 
 // ---------- page-side lookups ----------
