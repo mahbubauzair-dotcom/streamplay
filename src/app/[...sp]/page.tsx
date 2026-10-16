@@ -2,22 +2,31 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/tv/app-shell";
 import { matchAppPath, parsePath } from "@/lib/routes";
+import { metadataForShellPath } from "@/lib/seo/shell-metadata";
 
 /**
  * Server-rendered deep links into the SPA — the `#`-free URL surface.
  *
  *   /watch/:id  /movie/:id  /show/:id  /favorites  /series
- *   /admin  /admin/seo  /admin/streams
+ *   /admin  /admin/seo  /admin/streams  /admin/iptv
  *
  * Only these shapes boot the app shell (matchAppPath); anything else is a
- * genuine 404, never a soft-200 shell. All paths here are noindex: watch/
- * movie/show have dedicated indexed public pages (/live-tv/…, /movies/…,
- * /webseries/…), and admin screens are operator-private.
+ * genuine 404, never a soft-200 shell.
+ *
+ * Metadata is route-aware (spec Parts 1 & 4): entity deep links carry the
+ * record's real title and canonicalize onto their clean public route
+ * (/webseries/…, /movies/…, /live-tv/…); utility routes ("My List", admin
+ * panels) get accurate titles and noindex; nothing here is indexable as a
+ * duplicate of a clean page except via the canonical hand-off.
  */
-export const metadata: Metadata = {
-  title: "StreamPlay",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ sp: string[] }>;
+}): Promise<Metadata> {
+  const { sp } = await params;
+  return metadataForShellPath("/" + sp.join("/"));
+}
 
 export default async function AppDeepLinkPage({
   params,

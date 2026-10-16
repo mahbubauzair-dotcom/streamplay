@@ -27,6 +27,9 @@ import { getGscToken, clearGscToken } from "./store"
 const GSC_API = "https://searchconsole.googleapis.com/webmasters/v3"
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
+/** Full (read-write) scope — required ONLY for sitemap submission. The
+ * upgrade is always an explicit owner action (reconnect button), never silent. */
+export const GSC_SCOPE_FULL = "https://www.googleapis.com/auth/webmasters"
 
 export type GscState =
   | { status: "not_configured" }
@@ -197,12 +200,12 @@ export async function getAccessToken(): Promise<
 }
 
 /** Build the consent URL the admin is redirected to. `state` must be echoed in the callback. */
-export function buildAuthUrl(redirectUri: string, state: string): string {
+export function buildAuthUrl(redirectUri: string, state: string, fullAccess = false): string {
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: GSC_SCOPE,
+    scope: fullAccess ? GSC_SCOPE_FULL : GSC_SCOPE,
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
@@ -379,7 +382,7 @@ export async function fetchSnapshot(origin: string, force = false): Promise<GscS
     inspectionNote = "URL inspection requires a URL-prefix property (current property is sc-domain)"
   }
 
-  const zeroData = qRes.rows === null ? null : qRes.rows.length === 0 && pRes.rows.length === 0
+  const zeroData = qRes.rows === null ? null : qRes.rows.length === 0 && (pRes.rows?.length ?? 0) === 0
   const totalsRows = pRes.rows ?? []
   const totals = totalsRows.length
     ? {
@@ -419,4 +422,341 @@ export async function fetchSnapshot(origin: string, force = false): Promise<GscS
 
   cache.set(origin, { at: Date.now(), data: snapshot })
   return snapshot
+}
+
+// ---------- property discovery (real site list, both property kinds) ----------
+
+export async function listSites(): Promise<
+  { ok: true; sites: { siteUrl: string; permissionLevel: string; kind: "sc-domain" | "url" }[] } | { ok: false; state: GscState }
+> {
+  const auth = await getAccessToken()
+  if (!auth.ok) return { ok: false, state: auth.state }
+  const res = await gscFetch("/sites", auth.token)
+  if (!res.ok) return { ok: false, state: { status: "error", reason: res.reason } }
+  const entries =
+    ((res.json as { siteEntry?: { siteUrl: string; permissionLevel: string }[] }).siteEntry ?? []).map((s) => ({
+      siteUrl: s.siteUrl,
+      permissionLevel: s.permissionLevel,
+      kind: (s.siteUrl.startsWith("sc-domain:") ? "sc-domain" : "url") as "sc-domain" | "url",
+    }))
+  return { ok: true, sites: entries }
+}
+
+/**
+ * Search Analytics report with the FULL manual criteria surface (spec
+ * Part 6). `totals` come from `aggregationType==="auto"` when Google
+ * returns dataTotal — we never average rows and label the result a total.
+ * startRow/rowLimit give API-consistent pagination.
+ */
+export interface ReportCriteria {
+  property: string
+  startDate: string
+  endDate: string
+  dimensions: string[] // page | query | date | country | device (subset)
+  searchType: "web" | "image" | "video" | "news"
+  rowLimit: number
+  startRow: number
+  country?: string
+  device?: string
+  pageFilter?: string
+  queryFilter?: string
+  compareStartDate?: string
+  compareEndDate?: string
+}
+
+export interface ReportResponse {
+  property: string
+  startDate: string
+  endDate: string
+  compared: boolean
+  searchType: string
+  dimensions: string[]
+  rows: { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }[]
+  totals: { clicks: number; impressions: number; ctr: number; position: number } | null
+  totalsBasis: "api-dataTotal" | "impressions-weighted-rows" | null
+  compareTotals: { clicks: number; impressions: number; ctr: number; position: number } | null
+  rowCount: number
+  startRow: number
+  fetchedAt: string
+  notes: string[]
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const DIMENSIONS = ["page", "query", "date", "country", "device"] as const
+
+export function validateCriteria(c: Partial<ReportCriteria>): { ok: true; value: ReportCriteria } | { ok: false; errors: string[] } {
+  const errors: string[] = []
+  if (!c.property || typeof c.property !== "string") errors.push("property is required (from the property selector)")
+  if (!ISO_DATE.test(c.startDate ?? "") || !ISO_DATE.test(c.endDate ?? "")) errors.push("startDate/endDate must be YYYY-MM-DD")
+  const dims = Array.isArray(c.dimensions) ? c.dimensions.filter((d) => (DIMENSIONS as readonly string[]).includes(d)) : []
+  if (dims.length === 0) errors.push("dimensions must include at least one of page|query|date|country|device")
+  if (dims.length > 3) errors.push("Google allows at most 3 dimensions per query")
+  const rowLimit = Math.min(1000, Math.max(1, Number(c.rowLimit ?? 100) || 100))
+  const startRow = Math.max(0, Number(c.startRow ?? 0) || 0)
+  const searchType = (["web", "image", "video", "news"] as const).includes(c.searchType as never) ? (c.searchType as ReportCriteria["searchType"]) : "web"
+  const days = ISO_DATE.test(c.startDate ?? "") && ISO_DATE.test(c.endDate ?? "")
+    ? Math.round((new Date(c.endDate!).getTime() - new Date(c.startDate!).getTime()) / 86_400_000)
+    : 0
+  if (days < 0) errors.push("endDate must be on or after startDate")
+  if (days > 16 * 30) errors.push("range exceeds the ~16 months Search Console stores")
+  if (errors.length) return { ok: false, errors }
+
+  return {
+    ok: true,
+    value: {
+      property: c.property!,
+      startDate: c.startDate!,
+      endDate: c.endDate!,
+      dimensions: dims as ReportCriteria["dimensions"],
+      searchType,
+      rowLimit,
+      startRow,
+      country: c.country || undefined,
+      device: c.device || undefined,
+      pageFilter: c.pageFilter || undefined,
+      queryFilter: c.queryFilter || undefined,
+      compareStartDate: ISO_DATE.test(c.compareStartDate ?? "") ? c.compareStartDate : undefined,
+      compareEndDate: ISO_DATE.test(c.compareEndDate ?? "") ? c.compareEndDate : undefined,
+    },
+  }
+}
+
+function dimensionFilters(c: ReportCriteria) {
+  const filters: unknown[] = []
+  if (c.pageFilter)
+    filters.push({ dimension: "page", expression: c.pageFilter, operator: c.pageFilter.includes("*") ? "includingRegex" : "equals" })
+  if (c.queryFilter)
+    filters.push({ dimension: "query", expression: c.queryFilter, operator: "includingRegex" })
+  if (c.country && /^[A-Za-z]{2}$/.test(c.country))
+    filters.push({ dimension: "country", expression: c.country.toUpperCase(), operator: "equals" })
+  if (c.device && ["desktop", "mobile", "tablet"].includes(c.device.toLowerCase()))
+    filters.push({ dimension: "device", expression: c.device.toLowerCase(), operator: "equals" })
+  return filters
+}
+
+function weightedTotals(rows: ReportResponse["rows"]) {
+  if (rows.length === 0) return null
+  const clicks = rows.reduce((a, r) => a + r.clicks, 0)
+  const impressions = rows.reduce((a, r) => a + r.impressions, 0)
+  return {
+    clicks,
+    impressions,
+    ctr: impressions > 0 ? clicks / impressions : 0,
+    position: rows.reduce((a, r) => a + r.position * r.impressions, 0) / Math.max(1, impressions),
+  }
+}
+
+async function runAnalyticsQuery(
+  token: string,
+  property: string,
+  body: Record<string, unknown>
+): Promise<{ ok: true; rows: ReportResponse["rows"]; apiTotal: ReportResponse["totals"] | null } | { ok: false; reason: string; status: number }> {
+  const res = await gscFetch(`/sites/${encodeURIComponent(property)}/searchAnalytics/query`, token, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return { ok: false, reason: res.reason, status: res.status }
+  const json = res.json as {
+    rows?: { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }[]
+    responseAggregationType?: string
+    dataTotal?: { clicks: number; impressions: number; ctr: number; position: number }[]
+  }
+  const rows = json.rows ?? []
+  const apiTotal =
+    json.responseAggregationType === "byPage" ? null : (json.dataTotal?.[0] ?? null)
+  return { ok: true, rows, apiTotal: apiTotal ? { ...apiTotal, ctr: apiTotal.impressions > 0 ? apiTotal.clicks / apiTotal.impressions : 0 } : null }
+}
+
+export async function fetchReport(c: ReportCriteria): Promise<{ ok: true; report: ReportResponse } | { ok: false; state: GscState }> {
+  const auth = await getAccessToken()
+  if (!auth.ok) return { ok: false, state: auth.state }
+  const notes: string[] = []
+  const baseBody: Record<string, unknown> = {
+    startDate: c.startDate,
+    endDate: c.endDate,
+    dimensions: c.dimensions,
+    searchType: c.searchType,
+    rowLimit: c.rowLimit,
+    startRow: c.startRow,
+  }
+  const filters = dimensionFilters(c)
+  if (filters.length > 0) baseBody.dimensionFilterGroups = [{ groupType: "and", filters }]
+
+  const main = await runAnalyticsQuery(auth.token, c.property, baseBody)
+  if (!main.ok) return { ok: false, state: { status: "error", reason: main.reason } }
+
+  let totals = main.apiTotal
+  let totalsBasis: ReportResponse["totalsBasis"] = main.apiTotal ? "api-dataTotal" : null
+  if (!totals && main.rows.length > 0) {
+    totals = weightedTotals(main.rows)
+    totalsBasis = "impressions-weighted-rows"
+    notes.push(
+      "Google did not return API-level totals for this grouping — the totals above are impressions-weighted aggregations of the RETURNED rows only (limited by rowLimit/pagination), not the whole property."
+    )
+  }
+  if (main.rows.length === c.rowLimit) notes.push(`rowLimit reached (${c.rowLimit}) — raise startRow to page through more rows.`)
+
+  let compareTotals: ReportResponse["compareTotals"] = null
+  if (c.compareStartDate && c.compareEndDate) {
+    const cmp = await runAnalyticsQuery(auth.token, c.property, {
+      startDate: c.compareStartDate,
+      endDate: c.compareEndDate,
+      dimensions: c.dimensions,
+      searchType: c.searchType,
+      rowLimit: 25000,
+    })
+    if (cmp.ok) {
+      compareTotals = cmp.apiTotal ?? weightedTotals(cmp.rows)
+    } else {
+      notes.push(`comparison period failed: ${cmp.reason}`)
+    }
+  }
+
+  return {
+    ok: true,
+    report: {
+      property: c.property,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      compared: Boolean(c.compareStartDate && c.compareEndDate),
+      searchType: c.searchType,
+      dimensions: c.dimensions,
+      rows: main.rows,
+      totals,
+      totalsBasis,
+      compareTotals,
+      rowCount: main.rows.length,
+      startRow: c.startRow,
+      fetchedAt: new Date().toISOString(),
+      notes,
+    },
+  }
+}
+
+// ---------- URL inspection (batch, quota-aware) ----------
+
+export interface InspectionResult {
+  url: string
+  ok: boolean
+  reason?: string
+  result?: {
+    indexStatusResult?: {
+      verdict: string | null
+      coverageState: string | null
+      robotsTxtState: string | null
+      indexingState: string | null
+      canonicalUrl: string | null
+      userCanonical: string | null
+      sitemap: string[] | null
+      referringRobotsTxtUrls: string[] | null
+      crawledAs: string | null
+    } | null
+  }
+}
+
+/** One real URL Inspection API call. The caller throttles batches. */
+export async function inspectUrl(token: string, property: string, inspectionUrl: string): Promise<InspectionResult> {
+  const res = await gscFetch(`/sites/${encodeURIComponent(property)}/urlInspection/index:inspect`, token, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ inspectionUrl, languageCode: "en" }),
+  })
+  if (!res.ok) return { url: inspectionUrl, ok: false, reason: res.reason }
+  const json = res.json as {
+    inspectionResult?: {
+      indexStatusResult?: Record<string, unknown>
+      sitemap?: { sitemaps: string[] }
+    }
+  }
+  const idx = (json.inspectionResult?.indexStatusResult ?? null) as
+    | (NonNullable<InspectionResult["result"]>["indexStatusResult"] & Record<string, unknown>)
+    | null
+  if (!json.inspectionResult) return { url: inspectionUrl, ok: false, reason: "Google returned no inspection result" }
+  const sitemaps = json.inspectionResult.sitemap?.sitemaps ?? null
+  return {
+    url: inspectionUrl,
+    ok: true,
+    result: {
+      indexStatusResult: idx
+        ? {
+            verdict: (idx.verdict as string) ?? null,
+            coverageState: (idx.coverageState as string) ?? null,
+            robotsTxtState: (idx.robotsTxtState as string) ?? null,
+            indexingState: (idx.indexingState as string) ?? null,
+            canonicalUrl: (idx.canonicalUrl as string) ?? null,
+            userCanonical: (idx.userCanonical as string) ?? null,
+            sitemap: sitemaps,
+            referringRobotsTxtUrls: (idx.referringRobotsTxtUrls as string[]) ?? null,
+            crawledAs: (idx.crawledAs as string) ?? null,
+          }
+        : null,
+    },
+  }
+}
+
+// ---------- sitemaps (list + submit; submit needs the FULL webmasters scope) ----------
+
+export async function listSitemaps(property: string): Promise<
+  { ok: true; sitemaps: { path: string; lastSubmitted: string | null; isPending: boolean; errors: number; warnings: number; type: string }[] } | { ok: false; reason: string }
+> {
+  const auth = await getAccessToken()
+  if (!auth.ok) return { ok: false, reason: auth.state.status === "error" ? auth.state.reason : auth.state.status }
+  const res = await gscFetch(`/sites/${encodeURIComponent(property)}/sitemaps`, auth.token)
+  if (!res.ok) return { ok: false, reason: res.reason }
+  const list = (res.json as { sitemap?: Record<string, unknown>[] }).sitemap ?? []
+  return {
+    ok: true,
+    sitemaps: list.map((s) => ({
+      path: s.path as string,
+      lastSubmitted: (s.lastSubmitted as string) ?? null,
+      isPending: Boolean(s.isPending),
+      errors: (s.errors as number) ?? 0,
+      warnings: (s.warnings as number) ?? 0,
+      type: (s.type as string) ?? "",
+    })),
+  }
+}
+
+export async function submitSitemap(
+  property: string,
+  feedpath: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const auth = await getAccessToken()
+  if (!auth.ok) return { ok: false, reason: auth.state.status === "error" ? auth.state.reason : auth.state.status }
+  const res = await gscFetch(`/sites/${encodeURIComponent(property)}/sitemaps/${encodeURIComponent(feedpath)}`, auth.token, {
+    method: "PUT",
+  })
+  if (!res.ok) {
+    const reason =
+      res.status === 403
+        ? "Google rejected the submission (403) — the connected OAuth grant lacks the full webmasters scope. Reconnect with write access from the Search Console panel."
+        : res.reason
+    return { ok: false, reason }
+  }
+  return { ok: true }
+}
+
+/**
+ * Resolve the property to use: the admin-selected property (seo_settings
+ * key `gsc_property`) when it is still in the authorized site list,
+ * otherwise the automatic pick (exact URL property > domain property >
+ * first usable). Returns Google's exact property string.
+ */
+export async function resolveProperty(origin: string): Promise<
+  { ok: true; siteUrl: string; selected: boolean } | { ok: false; state: GscState }
+> {
+  const sitesRes = await listSites()
+  if (!sitesRes.ok) return { ok: false, state: sitesRes.state }
+  const sites = sitesRes.sites
+  if (sites.length === 0) return { ok: false, state: { status: "not_connected" } }
+
+  const { getSetting } = await import("./store")
+  const selected = await getSetting("gsc_property")
+  if (selected && sites.some((s) => s.siteUrl === selected)) {
+    return { ok: true, siteUrl: selected, selected: true }
+  }
+  const prop = pickProperty(sites, origin)
+  if (!prop) return { ok: false, state: { status: "not_connected" } }
+  return { ok: true, siteUrl: prop.siteUrl, selected: false }
 }

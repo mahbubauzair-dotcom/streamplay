@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicShell, BackLink, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
 import { buildRegistry, findSeriesEntry } from "@/lib/seo/registry";
+import { detailPageMetadata } from "@/lib/seo/effective-metadata";
 import { getSeriesDetail } from "@/lib/zeo";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript, tvSeriesLd } from "@/lib/seo/jsonld";
@@ -15,19 +16,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const entry = findSeriesEntry(slug);
   if (!entry) return { robots: { index: false, follow: false } };
-  return {
-    title: entry.title,
-    description: entry.description,
-    alternates: { canonical: entry.canonical },
-    openGraph: {
-      title: entry.title,
-      description: entry.description,
-      url: entry.canonical,
-      siteName: "StreamPlay",
-      ...(entry.ogImage ? { images: [{ url: entry.ogImage }] } : {}),
-      type: "video.tv_show",
-    },
-  };
+  return detailPageMetadata(entry, "video.tv_show");
 }
 
 export default async function SeriesDetailPage({ params }: Params) {

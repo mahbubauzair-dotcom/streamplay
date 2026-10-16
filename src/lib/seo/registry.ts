@@ -83,6 +83,8 @@ export interface RegistryEntry {
   indexable: boolean;
   sourceFields: string[];
   warnings: string[];
+  /** editorial focus keyword (spec Part 1) — descriptive only, never a metric */
+  focusKeyword?: string;
   movieId?: number;
   seriesId?: number;
   /** verified episode count — series entries only (featured-wall ordering) */
@@ -158,61 +160,71 @@ function eraLike(cat: string): boolean {
 
 // ---------- metadata builders (deterministic from verified inputs) ----------
 
-function movieMeta(m: MovieRec): Pick<RegistryEntry, "title" | "description" | "h1"> {
+function movieMeta(m: MovieRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> {
   const year = saneYear(m.year);
   const yPart = year ? ` (${year})` : "";
   const genre = m.cat && !eraLike(m.cat) ? m.cat : null;
+  // Verified facts only: genre / language / quality come from catalog fields.
+  // The invitation is deliberately "explore details / check availability" —
+  // the catalogue cannot promise per-item playability (spec Part 2).
   const bits: string[] = [];
   if (genre) bits.push(`a ${genre} movie`);
   if (m.lang) bits.push(`audio in ${m.lang}`);
-  if (m.quality) bits.push(`${m.quality} stream`);
-  const fact = bits.length ? bits.join(", ") : "full movie details and streaming quality below";
+  if (m.quality) bits.push(`listed with ${m.quality} streaming quality`);
+  const fact = bits.length ? bits.join(", ") : "with full details from the StreamPlay catalogue";
   return {
-    title: `Watch ${m.name}${yPart} on StreamPlay`.slice(0, 160),
-    description: `Stream ${m.name}${yPart} on StreamPlay — ${fact}. Watch on demand in your browser, free and without sign-up.`.replace(
+    title: `${m.name}${yPart} | StreamPlay`.slice(0, 160),
+    description: `Explore ${m.name}${yPart} on StreamPlay — ${fact}. Open the movie page to see details and check viewing availability in the catalogue.`.replace(
       /\s+/g,
       " "
     ),
     h1: `${m.name}${yPart}`,
+    focusKeyword: `${m.name}${year ? ` ${year}` : ""}`.toLowerCase(),
   };
 }
 
-function seriesMeta(s: SeriesRec): Pick<RegistryEntry, "title" | "description" | "h1"> {
+function seriesMeta(s: SeriesRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> {
   const year = saneYear(s.year);
   const yPart = year ? ` (${year})` : "";
+  // "Episodes" in the title only when episode data actually exists (spec).
+  const hasEps = s.eps > 0;
   const seasonWord = s.seasons === 1 ? "season" : "seasons";
   const epWord = s.eps === 1 ? "episode" : "episodes";
-  const langPart = s.langs ? `, available in ${s.langs}` : "";
+  const langPart = s.langs ? ` Available in ${s.langs}.` : "";
+  const epsPart = hasEps ? ` The catalogue lists ${s.eps} ${epWord} across ${s.seasons} ${seasonWord}.` : "";
   return {
-    title: `${s.name}${yPart} — StreamPlay Series`.slice(0, 160),
-    description: `Watch ${s.name}${yPart} on StreamPlay. ${s.eps} ${epWord} across ${s.seasons} ${seasonWord}${langPart}. Browse the full episode list and play on demand.`.replace(
+    title: `${s.name}${yPart} – Series${hasEps ? " & Episodes" : ""} | StreamPlay`.slice(0, 160),
+    description: `Discover ${s.name}${yPart} on StreamPlay.${epsPart}${langPart} Open the series page to browse details and check viewing availability.`.replace(
       /\s+/g,
       " "
     ),
     h1: `${s.name}${yPart}`,
+    focusKeyword: `${s.name}${year ? ` ${year}` : ""}`.toLowerCase(),
   };
 }
 
-function channelMeta(c: ChannelRec): Pick<RegistryEntry, "title" | "description" | "h1"> {
+function channelMeta(c: ChannelRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> {
   const cats = c.categories.slice(0, 2).map(categoryLabel).join(" & ") || "free";
   const country = c.country ? ` from ${c.country}` : "";
-  const verified = c.verified === 1 ? " Verified free stream" : "";
+  const verified = c.verified === 1 ? " Listed as a verified free channel." : "";
   // Same brand, different country (Arte DE vs FR…) is a DIFFERENT real
   // channel — the ISO country code is a verified field and keeps titles
   // unique. Channels without a country fall back to the plain form; any
   // remaining collisions are resolved by dedupeChannelTitles() below.
   const cc = c.country ? ` (${c.country.toUpperCase()})` : "";
+  // No "watch live now" promise — availability is checked at playback time.
   return {
-    title: `${c.name}${cc} — Watch Live on StreamPlay`.slice(0, 160),
-    description: `Watch ${c.name} live on StreamPlay — free ${cats} channel${country}.${verified} Stream in your browser, no sign-up required.`.replace(
+    title: `${c.name}${cc} – Live TV | StreamPlay`.slice(0, 160),
+    description: `${c.name}${cc} is a ${cats} channel${country} listed on StreamPlay.${verified} Open the channel page for details and to watch in your browser.`.replace(
       /\s+/g,
       " "
     ),
     h1: c.name,
+    focusKeyword: `${c.name} live tv`.toLowerCase(),
   };
 }
 
-const CHANNEL_TITLE_SUFFIX = " — Watch Live on StreamPlay";
+const CHANNEL_TITLE_SUFFIX = " – Live TV | StreamPlay";
 
 function titleKey(t: string): string {
   return t.replace(/\s+/g, " ").trim().toLowerCase();
@@ -273,12 +285,15 @@ function dropTitleCollisions(entries: RegistryEntry[]): RegistryEntry[] {
   return out;
 }
 
-function categoryMeta(key: string, count: number): Pick<RegistryEntry, "title" | "description" | "h1"> {
+function categoryMeta(key: string, count: number): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> {
   const label = categoryLabel(key);
+  // These pages list live-TV channels only, so the title names that media
+  // type (spec: use only the media types present on the page).
   return {
-    title: `${label} Live TV Channels — Watch Free | StreamPlay`.slice(0, 160),
-    description: `Browse ${count} free ${label} live TV channels on StreamPlay. See channel details and start watching in your browser — no sign-up required.`,
+    title: `${label} Live TV Channels | StreamPlay`.slice(0, 160),
+    description: `Browse ${count} ${label} live TV channels in the StreamPlay directory. See channel details and open a channel to check availability in your browser.`,
     h1: `${label} Live TV Channels`,
+    focusKeyword: `${label.toLowerCase()} live tv channels`,
   };
 }
 
@@ -452,70 +467,78 @@ export function buildRegistry(): SeoRegistry {
       slug: null,
       url: "/",
       canonical: absoluteUrl("/"),
-      title: "StreamPlay – Discover Movies, Series & Live TV",
+      title: "StreamPlay | Discover Movies, Series & Live TV",
       description:
-        "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
+        "Explore movies, web series and live TV on StreamPlay. Browse entertainment categories, discover titles and find your next watch in one place.",
       h1: "Discover Movies, Series & Live TV",
       ogImage: absoluteUrl("/brand/og.jpg"),
       indexable: true,
       sourceFields: ["approved-copy"],
       warnings: [],
+      focusKeyword: "movies, series and live TV",
     },
     {
       kind: "landing",
       slug: null,
       url: "/movies/",
       canonical: absoluteUrl("/movies/"),
-      title: "Browse Movies Online by Genre | StreamPlay",
+      title: "Discover Movies Across Genres & Languages | StreamPlay",
       description:
-        "Explore the StreamPlay movie catalog by genre and title. Discover available films, review movie details and find your next movie to watch.",
+        "Explore movies on StreamPlay across genres and languages. Browse title details, discover stories and check viewing availability in the catalogue.",
       h1: "Explore Movies",
       ogImage: absoluteUrl("/brand/og.jpg"),
       indexable: true,
       sourceFields: ["approved-copy", "movies-catalog"],
       warnings: [],
+      focusKeyword: "discover movies",
     },
     {
       kind: "landing",
       slug: null,
       url: "/webseries/",
       canonical: absoluteUrl("/webseries/"),
-      title: "Explore TV Series & Shows | StreamPlay",
+      title: "Discover Web Series & TV Shows | StreamPlay",
       description:
-        "Discover TV series on StreamPlay. Browse available shows, explore genres and view series information and episode details where available.",
+        "Discover web series and TV shows on StreamPlay. Explore series details, browse available seasons and episodes, and find your next story.",
       h1: "Explore Webseries",
       ogImage: absoluteUrl("/brand/og.jpg"),
       indexable: true,
       sourceFields: ["approved-copy", "series-catalog"],
       warnings: [],
+      focusKeyword: "discover web series",
     },
     {
       kind: "landing",
       slug: null,
       url: "/live-tv/",
       canonical: absoluteUrl("/live-tv/"),
-      title: "Live TV Channels & Listings | StreamPlay",
+      title: "Explore Live TV Channels, News & Sports | StreamPlay",
       description:
-        "Explore the StreamPlay live TV directory. Browse available channels by category, discover channel information and check programme listings where available.",
+        "Explore live TV channels on StreamPlay, including news, sports, music and entertainment. Browse the directory and check available streams.",
       h1: "Explore Live TV Channels",
       ogImage: absoluteUrl("/brand/og.jpg"),
       indexable: true,
       sourceFields: ["approved-copy", "channels-catalog"],
       warnings: [],
+      focusKeyword: "live TV channels",
     },
     {
       kind: "landing",
       slug: null,
       url: "/browse/",
       canonical: absoluteUrl("/browse/"),
-      title: "Browse All Free Live TV Channels A–Z | StreamPlay",
+      // The Watch/Browse destination: the page surfaces the A–Z channel
+      // directory PLUS featured movies and series sections, so this approved
+      // catalogue-level copy is accurate for everything it names.
+      title: "Browse Movies, Series & Live TV | StreamPlay",
       description:
-        "Browse every verified free live TV channel on StreamPlay in one A–Z directory. Open any channel profile for details or jump straight into the app to start watching.",
+        "Browse StreamPlay's entertainment catalogue to explore movies, series and live channels. Find titles and discover what interests you.",
       h1: "Browse All Channels",
       ogImage: absoluteUrl("/brand/og.jpg"),
       indexable: true,
-      sourceFields: ["approved-copy", "channels-catalog"],
+      sourceFields: ["approved-copy", "channels-catalog", "movies-catalog", "series-catalog"],
       warnings: [],
+      focusKeyword: "browse movies, series and live TV",
     },
   ];
 
@@ -576,6 +599,15 @@ export const findMovieEntry = (slug: string) => findBySlug(buildRegistry().movie
 export const findSeriesEntry = (slug: string) => findBySlug(buildRegistry().series, slug);
 export const findChannelEntry = (slug: string) => findBySlug(buildRegistry().channels, slug);
 export const findCategoryEntry = (slug: string) => findBySlug(buildRegistry().categories, slug);
+
+/** Id-based lookups — used by the SPA deep-link shell to canonicalize
+ * /movie/:id, /show/:id and /watch/:id onto their clean public routes. */
+export const findMovieById = (id: number) =>
+  buildRegistry().movies.find((e) => e.movieId === id) ?? null;
+export const findSeriesById = (id: number) =>
+  buildRegistry().series.find((e) => e.seriesId === id) ?? null;
+export const findChannelById = (id: string) =>
+  buildRegistry().channels.find((e) => e.channelId === id) ?? null;
 
 export function getMovieRecord(id: number): MovieRec | null {
   return (

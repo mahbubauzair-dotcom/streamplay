@@ -135,11 +135,20 @@ describe("SPA shell regression (source-level wiring)", () => {
     expect(shell()).toContain("noindex, nofollow")
   })
 
-  test("deep-link catch-all only boots whitelisted app paths + noindex", () => {
+  test("deep-link catch-all only boots whitelisted app paths + route-aware noindex", () => {
     const src = read("src/app/[...sp]/page.tsx")
     expect(src).toContain("matchAppPath")
     expect(src).toContain("notFound()")
-    expect(src).toContain("robots: { index: false, follow: false }")
+    // metadata is delegated to the route-aware helper (spec Parts 1 & 4):
+    // entity deep links canonicalize onto clean routes; utility/private
+    // paths stay noindex; unknown paths fall back to a blanket noindex.
+    expect(src).toContain("metadataForShellPath")
+    const helper = read("src/lib/seo/shell-metadata.ts")
+    expect(helper).toContain('title: "My List | StreamPlay"')
+    expect(helper).toContain('title: "SEO Management | StreamPlay"')
+    expect(helper).toContain("robots: { index: false, follow: false }") // fallback
+    expect(helper).toContain("follow: false") // private screens
+    expect(helper).toContain("cleanPath: entry.url") // canonical hand-off
   })
 
   test("catch-all serves /admin/seo (real path, no hash)", () => {
@@ -376,9 +385,11 @@ describe("canonical + H1 regression guards", () => {
     const page = read("src/app/page.tsx")
     // Next's metadata normalizer strips the trailing slash from the bare
     // origin, so the root canonical is rendered as an explicit <link> in the
-    // SPA page ("/" document) — NOT in the root layout, which would duplicate
-    // the canonical on every public SEO page.
-    expect(page).toContain('<link rel="canonical" href={absoluteUrl("/")} />')
+    // SPA home client shell (home-shell.tsx) — NOT in the root layout, which
+    // would duplicate the canonical on every public SEO page.
+    const homeShell = read("src/app/home-shell.tsx")
+    expect(homeShell).toContain('<link rel="canonical" href={absoluteUrl("/")} />')
+    expect(page).toContain("home-shell")
     expect(layout).not.toContain('<link rel="canonical"')
     expect(layout).not.toContain("alternates: { canonical")
   })

@@ -7,8 +7,9 @@ import {
   getAccessToken,
   fetchSnapshot,
   invalidateCache,
+  resolveProperty,
 } from "@/lib/seo/gsc"
-import { setGscToken, clearGscToken, saveGscSnapshot } from "@/lib/seo/store"
+import { setGscToken, clearGscToken, saveGscSnapshot, getSetting, setSetting } from "@/lib/seo/store"
 import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth"
 
 export const runtime = "nodejs"
@@ -17,8 +18,16 @@ export const maxDuration = 60 // literal required by Next segment config; Hobby 
 
 /**
  * GET    /api/admin/seo/gsc            — connection status + (cached) snapshot
+ *                                        (+ resolved property)
  * POST   /api/admin/seo/gsc            — start OAuth: returns the consent URL,
- *                                        sets a short-lived state cookie
+ *                                        sets a short-lived state cookie.
+ *                                        Body {fullAccess:true} requests the
+ *                                        FULL webmasters scope (needed only
+ *                                        for sitemap submission) — always an
+ *                                        explicit owner action.
+ * PUT    /api/admin/seo/gsc            — select the property to use
+ *                                        (body {property}; validated against
+ *                                        the authorized site list)
  * DELETE /api/admin/seo/gsc            — disconnect (delete stored token)
  */
 
@@ -46,10 +55,13 @@ export async function GET(req: NextRequest) {
   const authProbe = await getAccessToken()
   if (!authProbe.ok) return NextResponse.json({ state: authProbe.state })
 
+  const prop = await resolveProperty(origin)
+  const selectedProperty = prop.ok ? prop.siteUrl : null
+
   const snapshot = await fetchSnapshot(origin)
-  if ("status" in snapshot) return NextResponse.json({ state: snapshot })
+  if ("status" in snapshot) return NextResponse.json({ state: snapshot, selectedProperty })
   await saveGscSnapshot(origin, snapshot.property, snapshot)
-  return NextResponse.json({ state: { status: "connected" }, snapshot })
+  return NextResponse.json({ state: { status: "connected" }, snapshot, selectedProperty })
 }
 
 export async function POST(req: NextRequest) {
@@ -67,9 +79,18 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  // fullAccess is an explicit owner action (needed only for sitemap submission)
+  let fullAccess = false
+  try {
+    const b = (await req.json()) as { fullAccess?: boolean }
+    fullAccess = b?.fullAccess === true
+  } catch {
+    /* body optional */
+  }
+
   const state = crypto.randomUUID()
-  const authUrl = buildAuthUrl(oauthRedirectUri(req), state)
-  const res = NextResponse.json({ authUrl })
+  const authUrl = buildAuthUrl(oauthRedirectUri(req), state, fullAccess)
+  const res = NextResponse.json({ authUrl, fullAccess })
   res.cookies.set("sp-seo-oauth-state", state, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -78,6 +99,23 @@ export async function POST(req: NextRequest) {
     path: "/",
   })
   return res
+}
+
+/** PUT — select the property used by reports/inspections/sitemaps. */
+export async function PUT(req: NextRequest) {
+  if (!adminTokenOk(req)) return adminUnauthorized()
+  let body: { property?: string }
+  try {
+    body = (await req.json()) as typeof body
+  } catch {
+    return NextResponse.json({ error: "invalid json" }, { status: 400 })
+  }
+  const property = (body.property ?? "").trim()
+  if (!property) return NextResponse.json({ error: "property required" }, { status: 400 })
+  const ok = await setSetting("gsc_property", property)
+  if (!ok) return NextResponse.json({ error: "settings storage unavailable — run supabase/schema-seo-metadata.sql first" }, { status: 503 })
+  invalidateCache()
+  return NextResponse.json({ ok: true, property })
 }
 
 export async function DELETE(req: NextRequest) {

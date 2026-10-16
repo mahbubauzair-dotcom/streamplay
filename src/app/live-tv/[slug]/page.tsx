@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicShell, BackLink, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
 import { buildRegistry, findChannelEntry, getChannelRecord, categoryLabel } from "@/lib/seo/registry";
+import { detailPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
 
@@ -14,19 +15,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const entry = findChannelEntry(slug);
   if (!entry) return { robots: { index: false, follow: false } };
-  return {
-    title: entry.title,
-    description: entry.description,
-    alternates: { canonical: entry.canonical },
-    openGraph: {
-      title: entry.title,
-      description: entry.description,
-      url: entry.canonical,
-      siteName: "StreamPlay",
-      ...(entry.ogImage ? { images: [{ url: entry.ogImage }] } : {}),
-      type: "website",
-    },
-  };
+  return detailPageMetadata(entry, "website");
 }
 
 export default async function ChannelDetailPage({ params }: Params) {

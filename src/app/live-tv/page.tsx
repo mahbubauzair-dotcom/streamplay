@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicShell, PageIntro, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
 import { buildRegistry, categoryLabel, getChannelRecord } from "@/lib/seo/registry";
+import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
 
@@ -10,20 +11,7 @@ export const revalidate = 3600;
 const ENTRY_INDEX = 3; // /live-tv/ landing in registry.landings
 
 export async function generateMetadata(): Promise<Metadata> {
-  const entry = buildRegistry().landings[ENTRY_INDEX];
-  return {
-    title: entry.title,
-    description: entry.description,
-    alternates: { canonical: entry.canonical },
-    openGraph: {
-      title: entry.title,
-      description: entry.description,
-      url: entry.canonical,
-      siteName: "StreamPlay",
-      images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],
-      type: "website",
-    },
-  };
+  return publicPageMetadata(buildRegistry().landings[ENTRY_INDEX]);
 }
 
 export default function LiveTvPage() {
