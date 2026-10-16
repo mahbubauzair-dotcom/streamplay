@@ -103,6 +103,7 @@ export interface SafeFetchResult {
   crossOriginRedirect: boolean
   error?: string
   elapsedMs: number
+  contentType: string
 }
 
 /**
@@ -132,6 +133,7 @@ export async function safeFetch(
         redirected: hop > 0,
         crossOriginRedirect,
         error: check.reason,
+        contentType: "",
         elapsedMs: Date.now() - started,
       }
     }
@@ -155,6 +157,7 @@ export async function safeFetch(
         redirected: hop > 0,
         crossOriginRedirect,
         error: e instanceof Error && e.name === "AbortError" ? `timeout after ${timeoutMs}ms` : "network error",
+        contentType: "",
         elapsedMs: Date.now() - started,
       }
     }
@@ -163,12 +166,12 @@ export async function safeFetch(
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location")
       if (!loc) {
-        return { ok: false, status: res.status, finalUrl: current, body: null, redirected: hop > 0, crossOriginRedirect, error: "redirect without location", elapsedMs: Date.now() - started }
+        return { ok: false, status: res.status, finalUrl: current, body: null, redirected: hop > 0, crossOriginRedirect, error: "redirect without location", contentType: "", elapsedMs: Date.now() - started }
       }
       const next = new URL(loc, current).toString()
       if (new URL(next).origin !== new URL(origin).origin) {
         crossOriginRedirect = true
-        return { ok: false, status: res.status, finalUrl: next, body: null, redirected: true, crossOriginRedirect, error: "redirects off-site", elapsedMs: Date.now() - started }
+        return { ok: false, status: res.status, finalUrl: next, body: null, redirected: true, crossOriginRedirect, error: "redirects off-site", contentType: "", elapsedMs: Date.now() - started }
       }
       current = next
       continue
@@ -187,9 +190,10 @@ export async function safeFetch(
       body,
       redirected: hop > 0,
       crossOriginRedirect,
+      contentType: ct,
       elapsedMs: Date.now() - started,
     }
   }
 
-  return { ok: false, status: 0, finalUrl: current, body: null, redirected: true, crossOriginRedirect, error: "too many redirects", elapsedMs: Date.now() - started }
+  return { ok: false, status: 0, finalUrl: current, body: null, redirected: true, crossOriginRedirect, error: "too many redirects", contentType: "", elapsedMs: Date.now() - started }
 }

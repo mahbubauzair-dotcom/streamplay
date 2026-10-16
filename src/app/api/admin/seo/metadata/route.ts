@@ -13,7 +13,12 @@ import {
   validateOverrideInput,
   type EffectiveMeta,
 } from "@/lib/seo/effective-metadata";
-import { deleteMetadataOverride, upsertMetadataOverride } from "@/lib/seo/store";
+import {
+  deleteMetadataOverride,
+  getMetadataOverride,
+  insertMetadataVersion,
+  upsertMetadataOverride,
+} from "@/lib/seo/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -97,6 +102,9 @@ export async function GET(req: NextRequest) {
       robots: eff.robots,
       ogTitle: eff.ogTitle,
       ogDescription: eff.ogDescription,
+      twitterTitle: eff.twitterTitle,
+      twitterDescription: eff.twitterDescription,
+      twitterImage: eff.twitterImage,
       warnings: eff.warnings,
       issues,
     };
@@ -167,6 +175,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const prev = await getMetadataOverride(input.url);
   const saved = await upsertMetadataOverride({
     url: input.url,
     title: input.title ?? null,
@@ -178,6 +187,9 @@ export async function POST(req: NextRequest) {
     og_title: input.ogTitle ?? null,
     og_description: input.ogDescription ?? null,
     og_image: input.ogImage ?? null,
+    twitter_title: input.twitterTitle ?? null,
+    twitter_description: input.twitterDescription ?? null,
+    twitter_image: input.twitterImage ?? null,
   });
 
   if (!saved) {
@@ -196,6 +208,30 @@ export async function POST(req: NextRequest) {
   } catch {
     /* path revalidate best-effort; cache TTL still applies */
   }
+
+  // version history (best-effort — never blocks the save; needs the
+  // schema-seo-editor-extras.sql migration to actually record)
+  const changed: string[] = [];
+  if (!prev) changed.push("created");
+  else {
+    if ((prev.title ?? null) !== (input.title ?? null)) changed.push("title");
+    if ((prev.description ?? null) !== (input.description ?? null)) changed.push("description");
+    if ((prev.focus_keyword ?? null) !== (input.focusKeyword ?? null)) changed.push("focus_keyword");
+    if ((prev.canonical ?? null) !== (input.canonical ?? null)) changed.push("canonical");
+    if ((prev.robots ?? "") !== (input.robots ?? "")) changed.push("robots");
+    if ((prev.og_title ?? null) !== (input.ogTitle ?? null)) changed.push("og_title");
+    if ((prev.og_description ?? null) !== (input.ogDescription ?? null)) changed.push("og_description");
+    if ((prev.og_image ?? null) !== (input.ogImage ?? null)) changed.push("og_image");
+  }
+  if (changed.length === 0) changed.push("no-change");
+  await insertMetadataVersion({
+    url: input.url,
+    title: input.title ?? null,
+    description: input.description ?? null,
+    focus_keyword: input.focusKeyword ?? null,
+    changed_fields: changed,
+    saved_by: "admin",
+  });
 
   const eff = await effectiveForEntry(entry);
   return NextResponse.json({ ok: true, effective: eff });

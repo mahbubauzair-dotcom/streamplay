@@ -85,6 +85,7 @@ async function quickScan(origin: string) {
 
   try {
     const result = await runCrawl(origin)
+    const registryEligible = buildRegistry().all.filter((e) => e.indexable).length
     return await persistAndRespond(origin, {
       pages: result.pages,
       issues: result.issues,
@@ -93,10 +94,24 @@ async function quickScan(origin: string) {
       truncated: result.truncated,
       robotsFound: result.robots.found,
       sitemapFound: result.sitemap.found,
-      robotsInfo: { sitemapDirectives: result.robots.sitemapDirectives, blocksEverything: result.robots.blocksEverything },
-      sitemapInfo: { urlCount: result.sitemap.urlCount },
+      robotsInfo: {
+        sitemapDirectives: result.robots.sitemapDirectives,
+        blocksEverything: result.robots.blocksEverything,
+        httpStatus: result.robots.httpStatus,
+        fetchMs: result.robots.fetchMs,
+        sha256: result.robots.sha256,
+      },
+      sitemapInfo: {
+        urlCount: result.sitemap.urlCount,
+        httpStatus: result.sitemap.httpStatus,
+        contentType: result.sitemap.contentType,
+        bytes: result.sitemap.bytes,
+        fetchMs: result.sitemap.fetchMs,
+        lastmodSample: result.sitemap.lastmodSample,
+      },
       resources: result.resources,
       scope: "quick",
+      registryEligible,
     })
   } catch (e) {
     return NextResponse.json(
@@ -251,6 +266,10 @@ async function batchScan(origin: string, body: ScanBody) {
           favicon: p.favicon,
           linksFound: p.links_found,
           internalLinks: p.internal_links,
+          imgTotal: 0,
+          imgMissingAlt: 0,
+          jsonldBlocks: 0,
+          jsonldInvalid: 0,
           notes: p.notes ?? [],
         }))
       )
@@ -315,10 +334,11 @@ async function persistAndRespond(
     truncated: boolean
     robotsFound: boolean
     sitemapFound: boolean
-    robotsInfo: { sitemapDirectives: string[]; blocksEverything: boolean }
-    sitemapInfo: { urlCount: number }
+    robotsInfo: { sitemapDirectives: string[]; blocksEverything: boolean; httpStatus: number; fetchMs: number; sha256: string }
+    sitemapInfo: { urlCount: number; httpStatus: number; contentType: string; bytes: number; fetchMs: number; lastmodSample: string[] }
     resources: { url: string; status: number; ok: boolean; note: string }[]
     scope: string
+    registryEligible: number
   }
 ) {
   const scanId = crypto.randomUUID()
@@ -359,6 +379,7 @@ async function persistAndRespond(
     origin: _origin,
     scope: "quick",
     done: true,
+    registryEligible: ctx.registryEligible,
     result: {
       pages: ctx.pages,
       issues: ctx.issues,
@@ -366,8 +387,23 @@ async function persistAndRespond(
       truncated: ctx.truncated,
       startedAt: ctx.startedAt,
       finishedAt: ctx.finishedAt,
-      robots: { found: ctx.robotsFound, sitemapDirectives: ctx.robotsInfo.sitemapDirectives, blocksEverything: ctx.robotsInfo.blocksEverything },
-      sitemap: { found: ctx.sitemapFound, urlCount: ctx.sitemapInfo.urlCount },
+      robots: {
+        found: ctx.robotsFound,
+        sitemapDirectives: ctx.robotsInfo.sitemapDirectives,
+        blocksEverything: ctx.robotsInfo.blocksEverything,
+        httpStatus: ctx.robotsInfo.httpStatus,
+        fetchMs: ctx.robotsInfo.fetchMs,
+        sha256: ctx.robotsInfo.sha256,
+      },
+      sitemap: {
+        found: ctx.sitemapFound,
+        urlCount: ctx.sitemapInfo.urlCount,
+        httpStatus: ctx.sitemapInfo.httpStatus,
+        contentType: ctx.sitemapInfo.contentType,
+        bytes: ctx.sitemapInfo.bytes,
+        fetchMs: ctx.sitemapInfo.fetchMs,
+        lastmodSample: ctx.sitemapInfo.lastmodSample,
+      },
       resources: ctx.resources,
     },
   })
@@ -393,6 +429,10 @@ type PageLike = {
   favicon: boolean
   linksFound: number
   internalLinks: number
+  imgTotal?: number
+  imgMissingAlt?: number
+  jsonldBlocks?: number
+  jsonldInvalid?: number
   notes: string[]
 }
 

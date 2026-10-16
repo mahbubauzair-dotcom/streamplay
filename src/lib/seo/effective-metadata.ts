@@ -38,6 +38,9 @@ export interface MetadataOverrideInput {
   ogTitle?: string | null;
   ogDescription?: string | null;
   ogImage?: string | null;
+  twitterTitle?: string | null;
+  twitterDescription?: string | null;
+  twitterImage?: string | null;
 }
 
 export interface EffectiveMeta {
@@ -51,6 +54,9 @@ export interface EffectiveMeta {
   ogTitle: string | null;
   ogDescription: string | null;
   ogImage: string | null;
+  twitterTitle: string | null;
+  twitterDescription: string | null;
+  twitterImage: string | null;
   source: "generated" | "manual" | "partial-override";
   updatedAt: string | null;
   warnings: string[];
@@ -91,6 +97,9 @@ export function validateOverrideInput(
   const ogTitle = str(input.ogTitle, "ogTitle", EDITORIAL_TITLE_MAX);
   const ogDescription = str(input.ogDescription, "ogDescription", EDITORIAL_DESC_MAX);
   const ogImage = str(input.ogImage, "ogImage", 2000);
+  const twitterTitle = str(input.twitterTitle, "twitterTitle", EDITORIAL_TITLE_MAX);
+  const twitterDescription = str(input.twitterDescription, "twitterDescription", EDITORIAL_DESC_MAX);
+  const twitterImage = str(input.twitterImage, "twitterImage", 2000);
 
   let canonical: string | null = null;
   if (input.canonical != null && String(input.canonical).trim() !== "") {
@@ -123,7 +132,21 @@ export function validateOverrideInput(
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
-    normalized: { url, title, description, focusKeyword, relatedKeywords, canonical, robots, ogTitle, ogDescription, ogImage },
+    normalized: {
+      url,
+      title,
+      description,
+      focusKeyword,
+      relatedKeywords,
+      canonical,
+      robots,
+      ogTitle,
+      ogDescription,
+      ogImage,
+      twitterTitle,
+      twitterDescription,
+      twitterImage,
+    },
   };
 }
 
@@ -151,6 +174,9 @@ export function applyOverride(entry: RegistryEntry, ov: MetadataOverrideRow): Ef
     ogTitle: ov.og_title ?? null,
     ogDescription: ov.og_description ?? null,
     ogImage: ov.og_image ?? entry.ogImage,
+    twitterTitle: ov.twitter_title ?? null,
+    twitterDescription: ov.twitter_description ?? null,
+    twitterImage: ov.twitter_image ?? null,
     source: hasCore ? "manual" : "partial-override",
     updatedAt: ov.updated_at,
     warnings,
@@ -172,6 +198,9 @@ export function generatedEffective(entry: RegistryEntry): EffectiveMeta {
     ogTitle: null,
     ogDescription: null,
     ogImage: entry.ogImage,
+    twitterTitle: null,
+    twitterDescription: null,
+    twitterImage: null,
     source: "generated",
     updatedAt: null,
     warnings,

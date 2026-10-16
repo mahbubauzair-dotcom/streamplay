@@ -27,6 +27,118 @@ export const SEV_STYLE: Record<Severity, { dot: string; chip: string; label: str
   low: { dot: "bg-[#7c8797]", chip: "bg-[#7c879726] text-[#a8b3c2]", label: "Low" },
 }
 
+/**
+ * Check knowledge base (spec Part 5): every issue row explains WHY the check
+ * matters and WHAT the expected condition is — no bare "SEO warning" lines.
+ * Keyed by the human-readable check name emitted by the crawler.
+ */
+export const CHECK_INFO: Record<string, { why: string; expected: string }> = {
+  "Broken internal link": {
+    why: "Broken links waste crawl budget and signal neglect to users and search engines.",
+    expected: "Every internal link returns HTTP 200 (or a working redirect to live content).",
+  },
+  "Page not reachable": {
+    why: "A page that does not return 200 cannot be indexed and frustrates visitors.",
+    expected: "HTTP 200 with parseable HTML content.",
+  },
+  "Page marked noindex": {
+    why: "noindex explicitly excludes the page from search results — fatal for pages that should rank.",
+    expected: "Public, indexable pages send no noindex directive.",
+  },
+  "Missing title": {
+    why: "The title is the primary result headline; without it Google rewrites one from page text.",
+    expected: "One unique <title> of roughly 30–60 characters.",
+  },
+  "Title longer than 60 chars": {
+    why: "Long titles are truncated in search results, cutting off key wording.",
+    expected: "Title length ≤60 characters.",
+  },
+  "Title very short": {
+    why: "Very short titles rarely describe the page topic well enough to earn clicks.",
+    expected: "Descriptive title of roughly 30–60 characters.",
+  },
+  "Missing meta description": {
+    why: "Without a description, search engines snippet arbitrary page text.",
+    expected: "A 70–160 character meta description summarizing the page.",
+  },
+  "Meta description longer than 160 chars": {
+    why: "Over-long descriptions are truncated, losing the call to action.",
+    expected: "Description length ≤160 characters.",
+  },
+  "Missing H1": {
+    why: "The H1 anchors the page topic for readers and search engines.",
+    expected: "Exactly one <h1> stating the page's main topic.",
+  },
+  "Multiple H1 tags": {
+    why: "Multiple H1s dilute the topical signal and confuse the heading hierarchy.",
+    expected: "A single <h1> per page.",
+  },
+  "Missing canonical URL": {
+    why: "Without a canonical, URL variants (query strings, trailing slashes) compete with each other.",
+    expected: "A self-referencing <link rel=canonical>.",
+  },
+  "Canonical points elsewhere": {
+    why: "A cross-page canonical delegates this page's ranking to another URL.",
+    expected: "Canonical equals this page's own URL unless consolidation is intended.",
+  },
+  "Missing viewport meta": {
+    why: "Without a viewport tag the page renders zoomed-out on mobile.",
+    expected: '<meta name="viewport" content="width=device-width, initial-scale=1">.',
+  },
+  "Missing html lang attribute": {
+    why: "The lang attribute helps search engines and screen readers identify the page language.",
+    expected: '<html lang="…"> declaring the content language.',
+  },
+  "Incomplete Open Graph tags": {
+    why: "Incomplete OG tags produce ugly, unbranded previews when pages are shared.",
+    expected: "og:title, og:description, og:image and og:url all present.",
+  },
+  "Duplicate title": {
+    why: "Duplicated titles make results interchangeable and depress click-through.",
+    expected: "Every page has a unique title reflecting its specific content.",
+  },
+  "Duplicate meta description": {
+    why: "Duplicated descriptions waste the chance to differentiate pages in results.",
+    expected: "A distinct description per page.",
+  },
+  "robots.txt missing": {
+    why: "robots.txt is the first thing crawlers request; its absence leaves crawl rules undefined.",
+    expected: "robots.txt served with HTTP 200 declaring at least the sitemap URL.",
+  },
+  "robots.txt has no Sitemap directive": {
+    why: "The Sitemap line is how crawlers discover the full URL inventory.",
+    expected: '"Sitemap: <absolute URL>" present in robots.txt.',
+  },
+  "robots.txt blocks crawlers": {
+    why: "A blanket Disallow removes the whole site from search engines.",
+    expected: "Public pages are crawlable; only private/admin paths are disallowed.",
+  },
+  "sitemap.xml missing": {
+    why: "Without a sitemap, discovery of the full catalogue relies on links alone.",
+    expected: "sitemap.xml served with all public, canonical, indexable URLs.",
+  },
+  "sitemap.xml is empty": {
+    why: "An empty sitemap gives crawlers nothing to discover.",
+    expected: "The sitemap lists the site's indexable URLs.",
+  },
+  "Sitemap contains cross-origin URLs": {
+    why: "Mixed-host sitemaps split ranking signals across hosts.",
+    expected: "All sitemap URLs on the canonical host.",
+  },
+  "Sitemap contains noindex URL": {
+    why: "Listing a noindex page in the sitemap sends contradictory signals (come in / stay out).",
+    expected: "Sitemap contains only indexable URLs.",
+  },
+  "Images missing alt text": {
+    why: "Alt text is required for accessibility and image search; empty alts lose that context.",
+    expected: "Every content image has a factual alt attribute (decorative images use alt=\"\").",
+  },
+  "Invalid structured data (JSON-LD)": {
+    why: "A JSON-LD block that fails JSON.parse is discarded entirely by search engines.",
+    expected: "All application/ld+json blocks parse as valid JSON.",
+  },
+}
+
 export function fmtTime(iso: string | undefined | null): string {
   if (!iso) return "—"
   try {
@@ -101,12 +213,37 @@ export function StatCard({
   )
 }
 
-export function IssueRow({ issue }: { issue: Issue }) {
+export function IssueRow({ issue, token }: { issue: Issue; token?: string }) {
   const [open, setOpen] = useState(false)
+  const [history, setHistory] = useState<
+    | { available: boolean; firstSeen: string | null; lastSeen: string | null; timesSeen: number; detailChanged: boolean }
+    | null
+  >(null)
   const sev = SEV_STYLE[issue.severity] ?? SEV_STYLE.low
+  const info = CHECK_INFO[issue.check]
+
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next && token && !history) {
+      // real first/last seen from stored scans; failure → stay silent (no fake history)
+      void (async () => {
+        try {
+          const res = await fetch(
+            `/api/admin/seo/issue-history?check=${encodeURIComponent(issue.check)}&url=${encodeURIComponent(issue.url)}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          )
+          if (res.ok) setHistory(await res.json())
+        } catch {
+          /* history stays unavailable — nothing fabricated */
+        }
+      })()
+    }
+  }
+
   return (
     <div className="rounded-xl border border-white/10 bg-white/[0.03]">
-      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 p-3 text-left" aria-expanded={open}>
+      <button onClick={toggle} className="flex w-full items-center gap-3 p-3 text-left" aria-expanded={open}>
         <span className={cn("h-2 w-2 flex-none rounded-full", sev.dot)} aria-hidden />
         <span className={cn("flex-none rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase", sev.chip)}>{sev.label}</span>
         <span className="min-w-0 flex-1 truncate text-[13px] text-white/85">
@@ -117,13 +254,29 @@ export function IssueRow({ issue }: { issue: Issue }) {
       </button>
       {open && (
         <div className="space-y-2 border-t border-white/10 px-4 py-3 text-[12px] leading-relaxed">
+          {info && (
+            <p className="text-white/65">
+              <span className="text-white/40">Why it matters:</span> {info.why}
+            </p>
+          )}
           <p className="text-white/65">
-            <span className="text-white/40">Detail:</span> {issue.detail}
+            <span className="text-white/40">Evidence (observed):</span> {issue.detail}
           </p>
+          {info && (
+            <p className="text-white/65">
+              <span className="text-white/40">Expected:</span> {info.expected}
+            </p>
+          )}
           <p className="text-white/65">
             <span className="text-white/40">Suggested fix (needs your approval to apply):</span> {issue.fix}
           </p>
-          <p className="text-white/35">Category: {issue.category} · source: self-origin crawl</p>
+          <p className="text-white/35">
+            Category: {issue.category} · source: self-origin crawl
+            {history?.available && history.timesSeen > 0 && history.firstSeen
+              ? ` · first seen ${fmtTime(history.firstSeen)}${history.lastSeen && history.lastSeen !== history.firstSeen ? ` · last seen ${fmtTime(history.lastSeen)}` : ""} · seen in ${history.timesSeen} scan(s)${history.detailChanged ? " · evidence changed since first seen" : ""}`
+              : ""}
+          </p>
+          {!history && token && <p className="text-white/25">Scan history lookup unavailable — first/last seen not shown.</p>}
         </div>
       )}
     </div>
