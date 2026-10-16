@@ -277,3 +277,18 @@ Work Log:
 
 Stage Summary:
 - Code + env + runner fully staged in my-project; SEO panel verified working end-to-end; owner SQL confirmed live; awaiting owner decision for persistent preview (Vercel) — no deploy performed
+
+---
+Task ID: 16-b
+Agent: main (Super Z)
+Task: Owner supplied Vercel+GitHub tokens ("save it, do not ask again") -> deploy persistent Vercel PREVIEW of SEO branch
+
+Work Log:
+- Tokens saved to /home/z/.secrets/streamplay-tokens (chmod 700 dir / 600 file, OUTSIDE all git repos, never committed/printed; will be used silently per owner instruction)
+- GitHub check: mahbubauzair-dotcom/streamplay feat/seo-end-to-end remote tip = c6f90d6 = local (no push needed)
+- Vercel: project streamplay (prj_bjCpn7VSAjPxshr29asMV4jvqqa1, team branify) token verified
+- POST /v13/deployments gitSource ref=feat/seo-end-to-end (NO target = PREVIEW deploy, production untouched): dpl_8PsdftccEXNg849ewzRooohYpwCH READY in ~40s
+- Verification on https://streamplay-git-feat-seo-end-to-end-branify.vercel.app: home 200 + SSR title "StreamPlay | Discover Movies, Series & Live TV" (approved copy), /admin/seo 200, API unauth 401 configured:true (owner ADMIN_TOKEN live on preview env), sitemap 8,826 URLs, detail-page dynamic metadata + /favorites noindex verified
+
+Stage Summary:
+- PERSISTENT preview live: https://streamplay-git-feat-seo-end-to-end-branify.vercel.app (stable branch alias, follows branch updates); owner logs into /admin/seo with their own ADMIN_TOKEN; override store uses tables owner created; production deploy STILL not performed (awaits explicit instruction)
