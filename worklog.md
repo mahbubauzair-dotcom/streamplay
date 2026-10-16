@@ -309,3 +309,24 @@ Work Log:
 
 Stage Summary:
 - GitHub main = c6f90d6 = production (auto-deployed); Supabase fully current; report delivered; owner GSC setup steps documented in report section 6
+
+---
+Task ID: 15-final
+Agent: main
+Task: GitHub push, Vercel auto-deploy verification, Supabase up-to-date check, PageSpeed env fix, preview panel revival
+
+Work Log:
+- Verified Vercel env: GOOGLE_OAUTH_CLIENT_ID/SECRET + GSC_SERVICE_ACCOUNT_B64 present (prod/preview/dev); cross-checked all process.env.* names the app reads
+- Owner added PageSpeed_Insights_API -> NAME MISMATCH vs code (PAGESPEED_API_KEY); fixed code to read both (route.ts), typefixed scan() test helper; 45/45 tests pass
+- Cleaned worktree: deleted stray package-lock.json (would flip Vercel bun->npm), gitignored tsbuildinfo (commit 2fd37d6)
+- Pushed feat/seo-end-to-end -> 2fd37d6, then 2221826 (pagespeed fix); remote verified via ls-remote; main untouched (c6f90d6)
+- AUTO-DEPLOY PROVEN TWICE: push -> webhook -> preview dpl_H3XShrn (2fd37d6) BUILDING->READY and dpl_9eBf2453 (2221826) BUILDING->READY
+- Git integration confirmed: project link type=github org=mahbubauzair-dotcom repo=streamplay cred attached
+- Owner-side production redeploy of c6f90d6 observed in dashboard (dpl_9AWe4pkg, dpl_C2Dti9) - not triggered by me
+- Supabase REST: ALL 7 tables HTTP 200 (seo_metadata_overrides, seo_settings, seo_scans, seo_issues, seo_pages, seo_gsc_tokens, seo_gsc_snapshots) - both SQL scripts confirmed run
+- Post-deploy verification on branch alias: SSR dynamic titles OK (Swatantrya Veer Savarkar (2024) | StreamPlay, Mister8 (2021)), sitemap 200, pagespeed/gsc unauth 401
+- In-chat preview: runner restored multiple times; sandbox sweep killed it between calls, platform gateway also vanished mid-session; warm attempt timed out (compile hang) - left .zscripts/dev.sh in place for next platform boot
+
+Stage Summary:
+- Branch feat/seo-end-to-end @ 2221826 fully pushed; auto-deploy live; Supabase complete; env complete (PageSpeed alias accepted); Vercel preview https://streamplay-git-feat-seo-end-to-end-branify.vercel.app verified
+- Remaining: owner completes GSC OAuth consent in /admin/seo; Google Cloud redirect URI must include <origin>/api/admin/seo/gsc/callback; PAGESPEED_API_KEY optional rename in dashboard; legacy view-admin.tsx tsc nits (pre-existing, non-blocking)
