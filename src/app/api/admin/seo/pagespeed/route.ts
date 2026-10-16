@@ -53,7 +53,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "another PageSpeed run is in progress — try again in a few seconds" }, { status: 429 })
   }
 
-  const run = runPageSpeed(target, strategy, process.env.PAGESPEED_API_KEY)
+  // canonical name first; Vercel var may have been added as "PageSpeed_Insights_API"
+  const apiKey = process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API
+  const run = runPageSpeed(target, strategy, apiKey)
   inflight = run
   const result = await run.finally(() => {
     inflight = null
