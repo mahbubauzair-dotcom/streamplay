@@ -478,3 +478,32 @@ Stage Summary:
 - PRODUCTION IS LIVE on the full feature branch: custom player, 7-line pool (line 4 = stariptv, scheduled activation 2026-10-18), free auth (Google + email), login reminder, SEO pages with app-consistent chrome + back arrows
 - GitHub main = production = 44e4c1b; feature branch identical
 - Outstanding owner actions: Supabase dashboard hygiene (Site URL + optionally custom SMTP, phone OTP if wanted), ADMIN_TOKEN possession for /admin/iptv, watch line 4 flip to Active after 2026-10-18
+
+---
+Task ID: 15
+Agent: main (Super Z)
+Task: Complete EXISTING StreamPlay SEO section end to end (/admin/seo) — 13-part spec, no dummy data, no deploy without approval
+
+Work Log:
+- Recon: existing /admin/seo (view-seo + 6 API routes + crawler/gsc/pagespeed/metadata-audit/store libs) already on clean branch 44e4c1b, identical to local main; local main also held supabase/schema-seo.sql + seo-api-failures test + a COMMITTED SERVICE-ACCOUNT KEY (upload/streamplay-seo-*.json) — flagged, never pushed
+- New branch feat/seo-end-to-end from 44e4c1b; commit c6f90d6; pushed to GitHub (owner-provided PAT after old one lost team scope via SAML)
+- Part 1 approved copy applied verbatim to landings (/, /movies/, /webseries/, /live-tv/, /browse/) + Terms/Privacy; missing pages REPORTED not fabricated (About/Contact/Help/Plans/Cookie/Content/DMCA-page/Refund/Compliance/Devices = dialog; copyright covered by ToS §8 + working /api/dmca form; privacy §19 contact)
+- /browse extended with Featured movies+series walls so its approved catalogue-level description is truthful
+- Part 2 dynamic patterns: movie "{title} ({year}) | StreamPlay" (year omitted when unknown), series "– Series & Episodes" (only with episode data), channel "{name}{cc} – Live TV | StreamPlay", category "{label} Live TV Channels | StreamPlay"; playability promises removed from generated copy; focusKeyword added to every entry
+- Part 3: effective-metadata.ts (override merge + validation: template tokens rejected, origin-locked canonical, robots whitelist, editorial length warnings); store.ts +seo_metadata_overrides/+seo_settings CRUD (graceful degradation); /api/admin/seo/metadata GET (paginated/searchable/filterable inventory over 8,824 eligible pages, duplicate flags) + POST save + DELETE reset (revalidatePath on save); /bulk detect(=previews)/apply(confirm:true, never touches manual overrides); public pages (list+detail+home via new home-shell.tsx server wrapper) all consume overrides
+- Part 4: [...sp] shell now route-aware (src/lib/seo/shell-metadata.ts): /show/:id /movie/:id /watch/:id carry real record titles + canonical to clean routes; /favorites "My List", /admin/seo "SEO Management", /admin/streams, /admin/iptv all titled + noindex; unknown app paths blanket noindex
+- Part 5: gsc.ts +listSites/resolveProperty (selected property stored in seo_settings, validated against authorized list), explicit full-scope reconnect (GSC_SCOPE_FULL) for sitemap submission, /api/admin/seo/google-verify (public GET serves strict google<token>.html via next.config rewrite; POST/DELETE admin-gated; DNS TXT guidance; "saving token ≠ verified")
+- Part 6: /api/admin/seo/gsc/report — dates/compare/searchType/≤3 dimensions/page+query+country+device filters/rowLimit+startRow; API totals preferred, row-aggregates explicitly labeled returned-rows-only; source+retrievedAt+quota notes
+- Part 7: /api/admin/seo/gsc/inspect — real URL Inspection, ≤10/request, 350ms throttle, Google-fields-only, indexed-version-vs-live-crawl disclaimers, no "request indexing" pretense
+- Part 8: crawlBatch (per-page checks, robots-respected, time-budgeted) + scan route batch mode (inventory scope by pageType or explicit URL list, sessionId resume, per-batch persistence, finalize computes cross-batch duplicates); "improved from" now comparableDelta() — ONLY between completed same-scope scans (scope stored in counts JSONB — no schema change needed)
+- Part 10: sitemap center (GSC list/submit) + existing 8,826-URL sitemap verified; robots.txt verified
+- Part 11: dummy comparisons removed (deltaBadge HTML-injection helper deleted); honest states everywhere (not_configured/not_connected/error/zero/partial)
+- Part 13: tests 161/161 (45 new: approved-copy verbatim pins, dynamic patterns, validation, merge precedence, shell canonical strategy, comparability, admin gates on all 7 new endpoints, GSC criteria validation); 2 legacy source-pins updated to pin the NEW architecture; eslint clean; build green (14 pages)
+- Live smoke (standalone build): HOME/detail/list shell metadata verified in served HTML (S.W.A.T title "S.W.A.T (2017) – Series & Episodes | StreamPlay", /show/1669 canonical→clean route, /favorites+/admin/seo noindex); inventory 8,824 pages; bulk 8,452 proposals; template-token + off-origin canonical rejected; save→503 with exact remediation when schema absent; google verify rewrite (static token 200, unknown 404); scoped batch crawl 10/10 pages in 1.3s with correct titles; sitemap 8,826 URLs; admin gate 401
+- Owner tokens received mid-task (Vercel/GitHub) — Vercel scope verified 200 (SAML blocker cleared); NO DEPLOY performed per instruction
+- Local quirk documented: selfOrigin requires configured origin == request origin (SSRF guard); production match already proven
+
+Stage Summary:
+- feat/seo-end-to-end @ c6f90d6 pushed = complete SEO section; NOT deployed (awaiting owner instruction)
+- Owner must run supabase/schema-seo-metadata.sql (additive; seo_metadata_overrides + seo_settings) to enable saving overrides/property selection/verification token — every feature degrades honestly until then
+- GSC works today via service account env (GSC_SERVICE_ACCOUNT_B64) or OAuth after Google Cloud setup; setup steps + env list in the delivery report (/home/z/my-project/download/seo-delivery-report.md)
