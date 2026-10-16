@@ -330,3 +330,29 @@ Work Log:
 Stage Summary:
 - Branch feat/seo-end-to-end @ 2221826 fully pushed; auto-deploy live; Supabase complete; env complete (PageSpeed alias accepted); Vercel preview https://streamplay-git-feat-seo-end-to-end-branify.vercel.app verified
 - Remaining: owner completes GSC OAuth consent in /admin/seo; Google Cloud redirect URI must include <origin>/api/admin/seo/gsc/callback; PAGESPEED_API_KEY optional rename in dashboard; legacy view-admin.tsx tsc nits (pre-existing, non-blocking)
+
+---
+Task ID: 15-gap-closure
+Agent: main
+Task: Full 13-section spec gap audit + implementation closure (owner re-sent complete brief with HTML design reference)
+
+Work Log:
+- Inventoried entire SEO implementation (~5,270 lines lib/components + view-seo.tsx 932 + API routes)
+- Gap audit vs 13-section spec found: no SEO score, no per-page audit table, no why/expected on issues, no first/last-seen, no twitter fields/version history, no robots/sitemap fetch evidence, hardcoded pageSize, no RLS lockdown path
+- NEW src/lib/seo/score.ts: page=max(0,100-20h-5m-2l), site=mean(eligible), documented + info panel; non-200/-1 pages excluded with reasons
+- Crawler: refactored runCrawl onto shared pageIssues(); +3 checks (sitemap-noindex URL, images-missing-alt, invalid JSON-LD); robots evidence (status/ms/sha256); sitemap evidence (status/content-type/bytes/lastmod sample)
+- Scan route: passes evidence + registryEligible coverage count
+- shared.tsx: CHECK_INFO knowledge base (26 checks x why/expected) + IssueRow first/last-seen via new issue-history API
+- view-seo.tsx: 6 spec cards (score/pages/pass/warning/error/overrides), score formula panel, Page SEO Audit Results table (filters by URL/status/type, page-size, pagination, expandable details), Sitemap Center coverage, breadcrumb + Re-run/View-issues/Refresh actions
+- metadata-panel: twitter_title/description/image fields (migration-guarded writes), page-size selector, version history panel
+- NEW APIs: /api/admin/seo/issue-history, /api/admin/seo/metadata-versions
+- store.ts: SUPABASE_SERVICE_ROLE_KEY preferred (lockdown-ready), twitter columns probe, version rows
+- Migrations (owner-run, additive): schema-seo-editor-extras.sql (twitter cols + seo_metadata_versions), schema-seo-lockdown.sql (REVIEW-ONLY: drops anon policies after service key added)
+- Exported Scan type (test import fix); tests/seo-score.test.ts (14 cases)
+- Results: 175/175 tests pass, tsc clean on all SEO files, next build SUCCESS (14/14 static)
+- Pushed 35a1ebe -> auto-deploy dpl_4xDg485thtVK2PetNNS9ZGfZUR9F READY; issue-history + metadata-versions live (401 unauth); SSR titles verified
+
+Stage Summary:
+- All 13 spec sections implemented or honestly degraded; branch feat/seo-end-to-end @ 35a1ebe
+- Owner actions remaining: run schema-seo-editor-extras.sql (enables twitter+versions), optionally SUPABASE_SERVICE_ROLE_KEY + schema-seo-lockdown.sql (spec 12 lockdown), GSC connect after OAuth consent
+- Production NOT touched by me (owner dashboard deploys only)
