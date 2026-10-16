@@ -292,3 +292,20 @@ Work Log:
 
 Stage Summary:
 - PERSISTENT preview live: https://streamplay-git-feat-seo-end-to-end-branify.vercel.app (stable branch alias, follows branch updates); owner logs into /admin/seo with their own ADMIN_TOKEN; override store uses tables owner created; production deploy STILL not performed (awaits explicit instruction)
+
+---
+Task ID: 17
+Agent: main (Super Z)
+Task: "Push everything to GitHub, ensure Vercel auto-deployment, verify Supabase, final report"
+
+Work Log:
+- Pushed main 44e4c1b..c6f90d6 (fast-forward, no force) with owner PAT transiently; GitHub main = production code
+- Vercel Git link verified pre-existing (productionBranch: main); push AUTO-TRIGGERED production deploy dpl_9AWe4pkgujqzzHL224uU247CGyH7 (READY ~90s) — auto-deployment confirmed working end to end
+- Production verified: home SSR title (approved copy), S.W.A.T dynamic metadata, /favorites noindex, /admin/seo 200, API 401 configured:true, sitemap 8,826 URLs, /watch 200, movie detail 200, secret scan clean
+- Supabase verified: all 7 SEO tables HTTP 200 via REST; auth settings google=true, email signup on (boolean shape; earlier parse was wrong)
+- Final report PDF built per pdf skill (Template 07 Crystal Blue cover, FreeSerif body, fixed palette): 5 pages, pdf_qa PASS-with-design-warning (left-anchored cover per template), fonts embedded, no overflow, no blank pages
+- Deliverables: download/streamplay-final-report.pdf + streamplay-final-report-cover.html
+- Preview panel in chat: started dev.sh + warmed routes as final action (sandbox sweeps processes between tool calls; Vercel branch alias is the durable preview)
+
+Stage Summary:
+- GitHub main = c6f90d6 = production (auto-deployed); Supabase fully current; report delivered; owner GSC setup steps documented in report section 6
