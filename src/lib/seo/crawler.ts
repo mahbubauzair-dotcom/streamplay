@@ -611,3 +611,305 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
     counts,
   }
 }
+
+// ---------- scoped / resumable batch crawling (spec Part 8) ----------
+
+export type CheckGroup = "crawl" | "metadata" | "content" | "social" | "structure"
+export const ALL_CHECK_GROUPS: CheckGroup[] = ["crawl", "metadata", "content", "social", "structure"]
+
+export interface CrawlBatchResult {
+  pages: PageAudit[]
+  issues: SeoIssue[]
+  truncated: boolean // time budget hit before the whole list was audited
+  elapsedMs: number
+}
+
+/** Groups of a batch result that a requested set of check groups allows. */
+function groupAllowed(check: SeoIssue["category"], groups: CheckGroup[]): boolean {
+  return groups.includes(check as CheckGroup)
+}
+
+/**
+ * Audit an EXPLICIT list of URLs (same per-page checks as runCrawl, no link
+ * discovery, robots.txt still respected). Built for the admin UI's resumable
+ * batches: each call is bounded by BUDGET_MS and returns whatever completed
+ * — the caller persists rows and continues with the remaining URLs.
+ * Duplicate title/description detection is NOT done here (cross-batch);
+ * the scan finalize step computes it over the stored pages.
+ */
+export async function crawlBatch(
+  urls: string[],
+  origin: string,
+  opts: { checkGroups?: CheckGroup[]; budgetMs?: number; concurrency?: number } = {}
+): Promise<CrawlBatchResult> {
+  const groups = opts.checkGroups && opts.checkGroups.length > 0 ? opts.checkGroups : ALL_CHECK_GROUPS
+  const budget = Math.min(opts.budgetMs ?? 40_000, 50_000)
+  const start = Date.now()
+  const issues: SeoIssue[] = []
+  const pages: PageAudit[] = []
+  let truncated = false
+
+  // robots.txt once per batch (cheap, cache-friendly) — crawl group only
+  let robots: RobotsRules = NO_ROBOTS
+  if (groups.includes("crawl")) {
+    const robotsRes = await safeFetch(`${origin}/robots.txt`, origin, { timeoutMs: FETCH_TIMEOUT_MS })
+    if (robotsRes.ok && robotsRes.body !== null) robots = parseRobotsTxt(robotsRes.body)
+  }
+
+  let idx = 0
+  await pooled(urls, opts.concurrency ?? CONCURRENCY, async (url) => {
+    if (Date.now() - start > budget) {
+      truncated = true
+      return
+    }
+    const myIdx = idx++ // informational only; results are appended in-order below
+    void myIdx
+    const path = (() => {
+      try {
+        return new URL(url).pathname + new URL(url).search
+      } catch {
+        return "/"
+      }
+    })()
+    if (robots.found && !robots.isAllowed(path, "StreamPlaySEOBot")) {
+      pages.push(emptyAudit(url, ["disallowed by robots.txt"]))
+      return
+    }
+    const res = await safeFetch(url, origin, { timeoutMs: FETCH_TIMEOUT_MS })
+    const notes: string[] = []
+    let parsed: ParsedPage | null = null
+    if (res.body) {
+      if (res.status === 200) parsed = parseHtml(res.body, url)
+      else notes.push(`HTTP ${res.status}`)
+    } else if (res.status === 200) {
+      notes.push("non-HTML response")
+    } else {
+      notes.push(res.error ?? `HTTP ${res.status}`)
+    }
+    const audit: PageAudit = {
+      url,
+      status: res.status,
+      ok: res.ok && !res.crossOriginRedirect,
+      loadMs: res.elapsedMs,
+      title: parsed?.title ?? "",
+      titleLen: parsed?.title.length ?? 0,
+      description: parsed?.description ?? "",
+      descriptionLen: parsed?.description.length ?? 0,
+      h1Count: parsed?.h1Count ?? 0,
+      canonical: parsed?.canonical ?? "",
+      canonicalSelf: !!parsed?.canonical && parsed.canonical === url,
+      metaRobots: parsed?.metaRobots ?? "",
+      indexable: !parsed || !/noindex/.test(parsed.metaRobots),
+      lang: parsed?.lang ?? "",
+      viewport: parsed?.viewport ?? false,
+      ogTags: parsed?.ogTags ?? 0,
+      favicon: parsed?.favicon ?? false,
+      linksFound: parsed?.links.length ?? 0,
+      internalLinks: parsed?.links.filter((l) => l.isSameOrigin && !l.isHash).length ?? 0,
+      notes,
+    }
+    pages.push(audit)
+    issues.push(...pageIssues(audit, groups))
+  })
+
+  return { pages, issues, truncated, elapsedMs: Date.now() - start }
+}
+
+function emptyAudit(url: string, notes: string[]): PageAudit {
+  return {
+    url,
+    status: -1,
+    ok: false,
+    loadMs: 0,
+    title: "",
+    titleLen: 0,
+    description: "",
+    descriptionLen: 0,
+    h1Count: 0,
+    canonical: "",
+    canonicalSelf: false,
+    metaRobots: "",
+    indexable: true,
+    lang: "",
+    viewport: false,
+    ogTags: 0,
+    favicon: false,
+    linksFound: 0,
+    internalLinks: 0,
+    notes,
+  }
+}
+
+/** Per-page issue checks shared by runCrawl and crawlBatch. */
+function pageIssues(p: PageAudit, groups: CheckGroup[]): SeoIssue[] {
+  const out: SeoIssue[] = []
+  const has = (g: CheckGroup) => groups.includes(g)
+
+  if (has("crawl") && p.status !== 200) {
+    out.push({
+      severity: "high",
+      category: "crawl",
+      check: "Page not reachable",
+      url: p.url,
+      detail: `Crawler received HTTP ${p.status}${p.notes.length ? ` (${p.notes.join(", ")})` : ""}.`,
+      fix: "Make the page return 200 with content, or redirect to a working page.",
+    })
+  }
+  if (has("crawl") && /noindex/.test(p.metaRobots)) {
+    out.push({
+      severity: "high",
+      category: "crawl",
+      check: "Page marked noindex",
+      url: p.url,
+      detail: `meta robots = "${p.metaRobots}" — search engines are told to exclude this page.`,
+      fix: 'Remove "noindex" from the meta robots tag if this page should rank.',
+    })
+  }
+  if (has("metadata")) {
+    if (!p.title) {
+      out.push({
+        severity: "high",
+        category: "metadata",
+        check: "Missing title",
+        url: p.url,
+        detail: "No <title> tag found — Google will invent a title from page text.",
+        fix: "Add a unique, descriptive <title> (30–60 characters) in the app's metadata export.",
+      })
+    } else if (p.titleLen > 60) {
+      out.push({
+        severity: "low",
+        category: "metadata",
+        check: "Title longer than 60 chars",
+        url: p.url,
+        detail: `Title is ${p.titleLen} characters and may be truncated in results.`,
+        fix: "Shorten the title to ≤60 characters while keeping the brand + key topic.",
+      })
+    } else if (p.titleLen < 15) {
+      out.push({
+        severity: "medium",
+        category: "metadata",
+        check: "Title very short",
+        url: p.url,
+        detail: `Title is only ${p.titleLen} characters.`,
+        fix: "Make the title more descriptive (30–60 characters).",
+      })
+    }
+    if (!p.description) {
+      out.push({
+        severity: "medium",
+        category: "metadata",
+        check: "Missing meta description",
+        url: p.url,
+        detail: "No meta description — search engines will snippet page text at will.",
+        fix: "Add a 70–160 character meta description summarizing the page.",
+      })
+    } else if (p.descriptionLen > 160) {
+      out.push({
+        severity: "low",
+        category: "metadata",
+        check: "Meta description longer than 160 chars",
+        url: p.url,
+        detail: `Description is ${p.descriptionLen} characters; it will be truncated.`,
+        fix: "Trim the description to ≤160 characters.",
+      })
+    }
+    if (has("crawl") && !p.canonical) {
+      out.push({
+        severity: "medium",
+        category: "metadata",
+        check: "Missing canonical URL",
+        url: p.url,
+        detail: "No <link rel=canonical> — duplicate-URL variants may compete.",
+        fix: "Add a self-referencing canonical link in the page metadata.",
+      })
+    } else if (has("crawl") && p.canonical && !p.canonicalSelf) {
+      out.push({
+        severity: "high",
+        category: "metadata",
+        check: "Canonical points elsewhere",
+        url: p.url,
+        detail: `Canonical is ${p.canonical} — this page delegates its ranking to another URL.`,
+        fix: "Point the canonical at this page's own URL unless consolidation is intended.",
+      })
+    }
+  }
+  if (has("content")) {
+    if (p.h1Count === 0) {
+      out.push({
+        severity: "medium",
+        category: "content",
+        check: "Missing H1",
+        url: p.url,
+        detail: "No <h1> heading found on the rendered HTML.",
+        fix: "Add one <h1> that states the page's main topic.",
+      })
+    } else if (p.h1Count > 1) {
+      out.push({
+        severity: "low",
+        category: "content",
+        check: "Multiple H1 tags",
+        url: p.url,
+        detail: `${p.h1Count} <h1> elements found.`,
+        fix: "Keep a single <h1>; demote the others to <h2>.",
+      })
+    }
+  }
+  if (has("structure") && !p.viewport) {
+    out.push({
+      severity: "medium",
+      category: "structure",
+      check: "Missing viewport meta",
+      url: p.url,
+      detail: "No viewport meta tag — mobile-friendly label at risk.",
+      fix: 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.',
+    })
+  }
+  if (has("structure") && !p.lang) {
+    out.push({
+      severity: "low",
+      category: "structure",
+      check: "Missing html lang attribute",
+      url: p.url,
+      detail: "<html> has no lang attribute.",
+      fix: 'Set lang="en" (or the site language) on the <html> element.',
+    })
+  }
+  if (has("social") && p.ogTags < 3) {
+    out.push({
+      severity: "low",
+      category: "social",
+      check: "Incomplete Open Graph tags",
+      url: p.url,
+      detail: `Only ${p.ogTags}/4 core og: tags present.`,
+      fix: "Add og:title, og:description, og:image and og:url for rich link previews.",
+    })
+  }
+  return out
+}
+
+/** Duplicate issues across a COMPLETED scan's stored pages. */
+export function duplicateIssuesFor(pages: PageAudit[]): SeoIssue[] {
+  const issues: SeoIssue[] = []
+  const { duplicateTitles, duplicateDescriptions } = findDuplicates(pages.map(({ url, title, description }) => ({ url, title, description })))
+  for (const [, urls] of duplicateTitles) {
+    issues.push({
+      severity: "medium",
+      category: "metadata",
+      check: "Duplicate title",
+      url: urls.join(" | "),
+      detail: `${urls.length} pages share the same title tag.`,
+      fix: "Give every page a unique title that reflects its specific content.",
+    })
+  }
+  for (const [, urls] of duplicateDescriptions) {
+    issues.push({
+      severity: "low",
+      category: "metadata",
+      check: "Duplicate meta description",
+      url: urls.join(" | "),
+      detail: `${urls.length} pages share the same meta description.`,
+      fix: "Write a distinct description per page.",
+    })
+  }
+  return issues
+}

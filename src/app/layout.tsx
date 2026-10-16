@@ -34,9 +34,9 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "StreamPlay – Discover Movies, Series & Live TV",
+  title: "StreamPlay | Discover Movies, Series & Live TV",
   description:
-    "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
+    "Explore movies, web series and live TV on StreamPlay. Browse entertainment categories, discover titles and find your next watch in one place.",
   // NOTE: the root canonical is NOT set via alternates here — Next's metadata
   // normalizer strips the trailing slash from the bare-origin URL, producing
   // "https://…" instead of the required "https://…/" form. The root layout
@@ -50,9 +50,9 @@ export const metadata: Metadata = {
     apple: "/brand/apple-touch-icon.png",
   },
   openGraph: {
-    title: "StreamPlay – Discover Movies, Series & Live TV",
+    title: "StreamPlay | Discover Movies, Series & Live TV",
     description:
-      "Discover movies, TV series and live TV channels on StreamPlay. Browse the catalog, explore genres and find details about available entertainment.",
+      "Explore movies, web series and live TV on StreamPlay. Browse entertainment categories, discover titles and find your next watch in one place.",
     url: absoluteUrl("/"),
     siteName: "StreamPlay",
     images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],

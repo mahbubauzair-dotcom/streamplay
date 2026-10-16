@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicShell, PageIntro, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
 import { buildRegistry, findCategoryEntry, getChannelRecord, categoryLabel } from "@/lib/seo/registry";
+import { detailPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
 
@@ -13,19 +14,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const entry = findCategoryEntry(slug);
   if (!entry) return { robots: { index: false, follow: false } };
-  return {
-    title: entry.title,
-    description: entry.description,
-    alternates: { canonical: entry.canonical },
-    openGraph: {
-      title: entry.title,
-      description: entry.description,
-      url: entry.canonical,
-      siteName: "StreamPlay",
-      images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],
-      type: "website",
-    },
-  };
+  return detailPageMetadata(entry, "website");
 }
 
 export default async function CategoryPage({ params }: Params) {
@@ -51,6 +40,7 @@ export default async function CategoryPage({ params }: Params) {
       )} />
       <PageIntro
         h1={entry.h1}
+        backHref="/live-tv/"
         crumbs={[
           { name: "Home", href: "/" },
           { name: "Live TV", href: "/live-tv/" },

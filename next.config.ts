@@ -13,6 +13,20 @@ const nextConfig: NextConfig = {
   // from redirect destinations — config and middleware alike — when
   // trailingSlash is false, which would create redirect loops.)
   skipTrailingSlashRedirect: true,
+  // Google site verification: HTML-file verification wants a file at the
+  // domain root named google<TOKEN>.html. Tokens managed by the owner in the
+  // SEO panel are served dynamically; the rewrite forwards exactly that
+  // filename shape to the verification route (strict character class, no
+  // path traversal possible). A static public/google*.html still wins for
+  // its own name.
+  async rewrites() {
+    return [
+      {
+        source: "/:file(google[a-zA-Z0-9_-]+\\.html)",
+        destination: "/api/admin/seo/google-verify?file=:file",
+      },
+    ];
+  },
   // better-sqlite3 (zeo.db data layer) must stay external so the native addon
   // is loaded from node_modules instead of being bundled.
   serverExternalPackages: ["better-sqlite3"],

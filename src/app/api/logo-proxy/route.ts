@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getLogoHosts } from "@/lib/catalog"
+import { getVodLogoHosts } from "@/lib/zeo"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
 
 /**
- * Cached logo relay.
- * Some logo CDNs (imgur, wikimedia…) throttle or hotlink-block browser
- * requests. This route fetches once per logo server-side, caches it in
- * memory, and serves it with long-lived cache headers. Hosts are restricted
- * to the catalog's logo allowlist.
+ * Cached logo/poster relay.
+ * Some image CDNs (imgur, wikimedia, TMDB…) throttle or hotlink-block
+ * browser requests. This route fetches once per image server-side, caches
+ * it in memory, and serves it with long-lived cache headers. Hosts are
+ * restricted to a fixed allowlist derived from the LOCAL datasets only
+ * (live-channel logo hosts + VOD movie/series poster hosts) — never from
+ * request input, so this is not an open proxy.
  */
 
 interface CacheEntry {
@@ -48,7 +51,7 @@ export async function GET(req: NextRequest) {
   if (target.protocol !== "https:" && target.protocol !== "http:") {
     return NextResponse.json({ error: "Unsupported protocol" }, { status: 400 })
   }
-  if (!getLogoHosts().has(target.hostname)) {
+  if (!getLogoHosts().has(target.hostname) && !getVodLogoHosts().has(target.hostname)) {
     return NextResponse.json({ error: "Host not allowed" }, { status: 403 })
   }
 

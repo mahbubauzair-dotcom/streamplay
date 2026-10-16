@@ -1,36 +1,50 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { PublicNav } from "@/components/public/public-nav";
 
 /**
- * Minimal static chrome for the public SEO pages (server components — no
- * SPA store / hash router state). Reuses the app's design tokens so the
- * pages feel native to StreamPlay. All navigation is real crawlable anchors.
+ * Static chrome for the public SEO pages (server components — no SPA store /
+ * hash router state). The header intentionally mirrors the in-app navbar
+ * (same wordmark, same labels, same order, same active underline) so moving
+ * between the app and the catalog pages feels like one site. All navigation
+ * is real crawlable anchors.
  */
 
-const NAV = [
+const FOOTER_NAV = [
   { href: "/", label: "Home" },
+  { href: "/browse/", label: "Watch" },
+  { href: "/live-tv/", label: "Live TV" },
   { href: "/movies/", label: "Movies" },
   { href: "/webseries/", label: "Webseries" },
-  { href: "/live-tv/", label: "Live TV" },
-  { href: "/browse/", label: "Browse" },
+  { href: "/#/favorites", label: "My List" },
 ] as const;
 
 export function PublicShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between px-5 md:px-12">
-          <Link href="/" className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
-            <img src="/brand/icon-96.png" alt="" className="h-7 w-7 rounded-md" />
-            StreamPlay
+      <header className="sticky top-0 z-40 w-full border-b border-white/8 bg-[oklch(0.15_0.02_262/0.92)] shadow-sm shadow-black/20 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-[clamp(18px,3vw,42px)] px-4 md:px-[clamp(16px,4vw,52px)]">
+          <Link
+            href="/"
+            className="flex flex-none items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label="StreamPlay home"
+          >
+            <img
+              src="/brand/icon-192.png"
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 flex-none rounded-[9px] shadow-md shadow-black/40"
+            />
+            <span className="whitespace-nowrap font-wordmark text-[19px] font-bold leading-none tracking-tight text-white">
+              Stream
+              <span className="bg-gradient-to-r from-[#FF4D6D] to-[#C20442] bg-clip-text text-transparent">
+                Play
+              </span>
+            </span>
           </Link>
-          <nav aria-label="Main navigation" className="flex items-center gap-5 text-sm font-medium text-white/70">
-            {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="transition-colors hover:text-white">
-                {n.label}
-              </Link>
-            ))}
-          </nav>
+          <PublicNav />
         </div>
       </header>
       <main className="flex-1">{children}</main>
@@ -38,8 +52,8 @@ export function PublicShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-[1360px] flex-col gap-3 px-5 text-xs text-white/50 md:flex-row md:items-center md:justify-between md:px-12">
           <p>StreamPlay — Watch · Explore · Enjoy</p>
           <nav aria-label="Footer navigation" className="flex flex-wrap gap-4">
-            {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="transition-colors hover:text-white">
+            {FOOTER_NAV.map((n) => (
+              <Link key={n.label} href={n.href} className="transition-colors hover:text-white">
                 {n.label}
               </Link>
             ))}
@@ -63,17 +77,37 @@ export function PublicShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Same "← Back" affordance the in-app detail views have
+ * (view-show / view-movie / view-watch): plain link, no history dependence —
+ * works from search engines and shared links too.
+ */
+export function BackLink({ href, label = "Back" }: { href: string; label?: string }) {
+  return (
+    <Link
+      href={href}
+      className="mb-5 inline-flex items-center gap-1.5 text-sm text-white/55 transition-colors hover:text-white"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden />
+      {label}
+    </Link>
+  );
+}
+
 export function PageIntro({
   h1,
   lede,
   crumbs,
+  backHref,
 }: {
   h1: string;
   lede: ReactNode;
   crumbs: { name: string; href: string }[];
+  backHref?: string;
 }) {
   return (
     <div className="mx-auto max-w-[1360px] px-5 pt-10 md:px-12">
+      {backHref && <BackLink href={backHref} />}
       <nav aria-label="Breadcrumb" className="mb-4 text-xs text-white/50">
         <ol className="flex flex-wrap items-center gap-1.5">
           {crumbs.map((c, i) => (

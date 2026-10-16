@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicShell, PageIntro, PosterCard, SectionNote } from "@/components/public/public-shell";
 import { buildRegistry, getChannelRecord, type RegistryEntry } from "@/lib/seo/registry";
+import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
 
@@ -10,20 +11,7 @@ export const revalidate = 3600;
 const ENTRY_INDEX = 4; // /browse/ landing in registry.landings
 
 export async function generateMetadata(): Promise<Metadata> {
-  const entry = buildRegistry().landings[ENTRY_INDEX];
-  return {
-    title: entry.title,
-    description: entry.description,
-    alternates: { canonical: entry.canonical },
-    openGraph: {
-      title: entry.title,
-      description: entry.description,
-      url: entry.canonical,
-      siteName: "StreamPlay",
-      images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],
-      type: "website",
-    },
-  };
+  return publicPageMetadata(buildRegistry().landings[ENTRY_INDEX]);
 }
 
 /** First-letter bucket for the A–Z directory; non A–Z names go to "#". */
@@ -51,8 +39,10 @@ export default function BrowsePage() {
     if (b === "#") return -1;
     return a.localeCompare(b);
   });
-  const firstAlpha = letters.find((l) => l !== "#") ?? "A";
-  const lastAlpha = [...letters].reverse().find((l) => l !== "#") ?? "Z";
+  // Featured movies/series walls — the catalogue-level page names movies and
+  // series in its approved description, so it must actually surface them.
+  const featuredMovies = reg.movies.slice(0, 12);
+  const featuredSeries = reg.series.slice(0, 12);
 
   return (
     <PublicShell>
@@ -67,10 +57,10 @@ export default function BrowsePage() {
         crumbs={[{ name: "Home", href: "/" }, { name: "Browse", href: "/browse/" }]}
         lede={
           <>
-            The complete StreamPlay live TV directory — all{" "}
-            {reg.counts.channelsEligible.toLocaleString("en-US")} verified channels with full
-            profiles, from {firstAlpha} to {lastAlpha}. Every entry links to a channel profile;
-            playback and the filterable discovery experience live in the{" "}
+            Browse the StreamPlay catalogue: featured movies and series below, then the complete
+            live TV directory — all {reg.counts.channelsEligible.toLocaleString("en-US")} verified
+            channels A–Z. Every entry links to a detail page; the filterable discovery experience
+            lives in the{" "}
             <a className="underline underline-offset-2 hover:text-white" href="/#/browse">
               StreamPlay app
             </a>
@@ -82,6 +72,36 @@ export default function BrowsePage() {
           </>
         }
       />
+
+      {/* Featured movies + series — keeps this catalogue page accurate to its
+          approved description ("movies, series and live channels") */}
+      <section aria-label="Featured movies" className="mt-10">
+        <div className="mx-auto mb-4 flex max-w-[1360px] flex-wrap items-baseline justify-between gap-2 px-5 md:px-12">
+          <h2 className="text-xl font-bold tracking-tight">Featured movies</h2>
+          <Link href="/movies/" className="text-xs text-white/50 transition-colors hover:text-white">
+            All movies →
+          </Link>
+        </div>
+        <div className="mx-auto grid max-w-[1360px] grid-cols-2 gap-4 px-5 sm:grid-cols-3 md:grid-cols-4 md:px-12 lg:grid-cols-6">
+          {featuredMovies.map((e) => (
+            <PosterCard key={e.slug} href={e.url} title={e.h1} img={e.ogImage} />
+          ))}
+        </div>
+      </section>
+
+      <section aria-label="Featured series" className="mt-10">
+        <div className="mx-auto mb-4 flex max-w-[1360px] flex-wrap items-baseline justify-between gap-2 px-5 md:px-12">
+          <h2 className="text-xl font-bold tracking-tight">Featured series</h2>
+          <Link href="/webseries/" className="text-xs text-white/50 transition-colors hover:text-white">
+            All series →
+          </Link>
+        </div>
+        <div className="mx-auto grid max-w-[1360px] grid-cols-2 gap-4 px-5 sm:grid-cols-3 md:grid-cols-4 md:px-12 lg:grid-cols-6">
+          {featuredSeries.map((e) => (
+            <PosterCard key={e.slug} href={e.url} title={e.h1} sub={e.eps != null ? `${e.eps} episodes` : undefined} img={e.ogImage} />
+          ))}
+        </div>
+      </section>
 
       {/* A–Z jump nav */}
       <nav aria-label="Alphabet index" className="mx-auto mt-6 max-w-[1360px] px-5 md:px-12">

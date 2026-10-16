@@ -29,6 +29,7 @@ import {
   HeartPulse,
   Ban,
   Timer,
+  CalendarClock,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -60,6 +61,8 @@ interface LineSnapshot {
   activeLeases: number
   maxConn: number | null
   failoverCount: number
+  label?: string | null
+  activeFrom?: string | null
   account: AccountInfo | null
 }
 
@@ -333,7 +336,14 @@ export function ViewIptv() {
             {lines.map((l) => (
               <div key={l.id} className="rounded-xl border border-white/10 bg-white/5 p-4">
                 <div className="flex items-center justify-between">
-                  <p className="font-mono text-xs font-semibold tracking-widest text-white/70">LINE {l.id}</p>
+                  <p className="font-mono text-xs font-semibold tracking-widest text-white/70">
+                    LINE {l.id}
+                    {l.label && (
+                      <span className="ml-2 rounded bg-white/10 px-1.5 py-0.5 font-sans text-[10px] font-normal tracking-normal text-white/80">
+                        {l.label}
+                      </span>
+                    )}
+                  </p>
                   {l.maxConn != null && (
                     <span className="rounded-full bg-white/5 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
                       {l.activeLeases}/{l.maxConn} slot{l.maxConn === 1 ? "" : "s"}
@@ -341,6 +351,11 @@ export function ViewIptv() {
                   )}
                 </div>
                 <div className="mt-2">{statusBadge(l)}</div>
+                {l.activeFrom && !l.account?.ok && (
+                  <p className="mt-1.5 text-xs text-sky-300">
+                    <CalendarClock className="mr-1 inline h-3 w-3" /> Scheduled activation {l.activeFrom}
+                  </p>
+                )}
                 {l.account && (
                   <p className="mt-1.5 text-xs text-muted-foreground">
                     Panel: <span className={l.account.ok ? "text-emerald-300" : "text-red-300"}>

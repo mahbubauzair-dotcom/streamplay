@@ -45,6 +45,8 @@ function setEnv(lines: number[], base = BASE) {
     delete process.env[`STREAMPLAY_LINE_${i}_USER`]
     delete process.env[`STREAMPLAY_LINE_${i}_PASS`]
     delete process.env[`STREAMPLAY_LINE_${i}_MAX_CONN`]
+    delete process.env[`STREAMPLAY_LINE_${i}_LABEL`]
+    delete process.env[`STREAMPLAY_LINE_${i}_ACTIVE_FROM`]
   }
   process.env.STREAMPLAY_PROVIDER_BASE_URL = base
   for (const n of lines) {
@@ -102,6 +104,34 @@ describe("provider config", () => {
     const cfg = getProviderConfig()
     expect(cfg.lines.find((l) => l.id === 1)?.maxConn).toBe(1)
     expect(cfg.lines.find((l) => l.id === 2)?.maxConn).toBe(2)
+  })
+
+  test("per-line LABEL is sanitized, ACTIVE_FROM is calendar-validated", () => {
+    setEnv([4, 5])
+    process.env.STREAMPLAY_LINE_4_LABEL = "store-a <script>"
+    process.env.STREAMPLAY_LINE_4_ACTIVE_FROM = "2026-10-18"
+    process.env.STREAMPLAY_LINE_5_ACTIVE_FROM = "2026-13-45" // invalid calendar date
+    resetProviderConfigCache()
+    const cfg = getProviderConfig()
+    expect(cfg.lines.find((l) => l.id === 4)?.label).toBe("store-a script")
+    expect(cfg.lines.find((l) => l.id === 4)?.activeFrom).toBe("2026-10-18")
+    expect(cfg.lines.find((l) => l.id === 5)?.activeFrom).toBe(null)
+    const slots = describeSlots()
+    const s4 = slots.slots.find((s) => s.id === 4)
+    expect(s4?.label).toBe("store-a script")
+    expect(s4?.activeFrom).toBe("2026-10-18")
+    // SECURITY: metadata channels still never leak secrets
+    expect(JSON.stringify(slots)).not.toContain("pass4secretb")
+  })
+
+  test("LABEL charset strip cannot smuggle credentials or URLs", () => {
+    setEnv([1])
+    process.env.STREAMPLAY_LINE_1_LABEL = "u=user1secreta; p=http://x"
+    resetProviderConfigCache()
+    const cfg = getProviderConfig()
+    expect(cfg.lines[0].label).toBe("uuser1secreta phttpx")
+    expect(cfg.lines[0].label).not.toContain("=")
+    expect(cfg.lines[0].label).not.toContain("//")
   })
 })
 

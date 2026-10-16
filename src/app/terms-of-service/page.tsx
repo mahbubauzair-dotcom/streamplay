@@ -5,14 +5,14 @@ import { absoluteUrl } from "@/lib/seo/site";
 const PATH = "/terms-of-service/";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — StreamPlay",
+  title: "Terms of Service | StreamPlay",
   description:
-    "StreamPlay terms of service: a free streaming TV aggregator operated by PlayBeat Digital (Private) Limited — no subscriptions, no payments, third-party stream availability.",
+    "Read the StreamPlay Terms of Service to understand the conditions for using the website, account responsibilities and applicable service policies.",
   alternates: { canonical: absoluteUrl(PATH) },
   openGraph: {
-    title: "Terms of Service — StreamPlay",
+    title: "Terms of Service | StreamPlay",
     description:
-      "A free streaming TV aggregator — no subscriptions, no payments, third-party stream availability.",
+      "The conditions for using the StreamPlay website, account responsibilities and applicable service policies.",
     url: absoluteUrl(PATH),
     siteName: "StreamPlay",
     images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],

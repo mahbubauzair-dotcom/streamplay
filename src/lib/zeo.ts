@@ -238,6 +238,44 @@ export function getZeoMeta(): VodMetaCounts {
   return { movies, series, episodes, cats, langs }
 }
 
+// ---------- poster-host allowlist (used by /api/logo-proxy) ----------
+
+const globalForVodLogoHosts = globalThis as unknown as {
+  __streamPlayVodLogoHosts?: Set<string>
+}
+
+/**
+ * Fixed host allowlist for VOD (movie/series) poster images, derived from
+ * the same local read-only dataset — never from request input. Computed
+ * once per process in SQL (DISTINCT over ~150k rows via substr/instr),
+ * then port-stripped and lower-cased in JS.
+ */
+export function getVodLogoHosts(): Set<string> {
+  if (globalForVodLogoHosts.__streamPlayVodLogoHosts) {
+    return globalForVodLogoHosts.__streamPlayVodLogoHosts
+  }
+  const db = load()
+  const hostExpr = `CASE
+    WHEN logo LIKE 'https://%' THEN substr(logo, 9, instr(substr(logo, 9) || '/', '/') - 1)
+    WHEN logo LIKE 'http://%' THEN substr(logo, 8, instr(substr(logo, 8) || '/', '/') - 1)
+  END`
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT ${hostExpr} AS host FROM movies WHERE logo LIKE 'http://%' OR logo LIKE 'https://%'
+       UNION
+       SELECT DISTINCT ${hostExpr} AS host FROM series WHERE logo LIKE 'http://%' OR logo LIKE 'https://%'`
+    )
+    .all() as { host: string | null }[]
+  const hosts = new Set<string>()
+  for (const r of rows) {
+    if (!r.host) continue
+    const h = r.host.split(":")[0].trim().toLowerCase()
+    if (h) hosts.add(h)
+  }
+  globalForVodLogoHosts.__streamPlayVodLogoHosts = hosts
+  return hosts
+}
+
 // ---------- stream resolution (used by /api/zeo/vod) ----------
 
 export function resolveVodStream(

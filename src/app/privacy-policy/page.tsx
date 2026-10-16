@@ -5,14 +5,14 @@ import { absoluteUrl } from "@/lib/seo/site";
 const PATH = "/privacy-policy/";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — StreamPlay",
+  title: "Privacy Policy | StreamPlay",
   description:
-    "StreamPlay privacy policy: no accounts, no personal profiles, local-only browser storage, no advertising or tracking cookies. Operated by PlayBeat Digital (Private) Limited.",
+    "Read StreamPlay's Privacy Policy to learn how personal information is collected, used and handled, and how to contact us with privacy questions.",
   alternates: { canonical: absoluteUrl(PATH) },
   openGraph: {
-    title: "Privacy Policy — StreamPlay",
+    title: "Privacy Policy | StreamPlay",
     description:
-      "No accounts, no personal profiles, local-only browser storage, no advertising or tracking cookies.",
+      "How StreamPlay collects, uses and handles personal information, and how to contact us with privacy questions.",
     url: absoluteUrl(PATH),
     siteName: "StreamPlay",
     images: [{ url: "/brand/og.jpg", width: 1200, height: 630 }],
