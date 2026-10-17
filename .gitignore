@@ -10,3 +10,7 @@ data/zeo/zeo.db
 
 # local env files (never commit)
 .env*.local
+
+# build artifacts
+tsconfig.tsbuildinfo
+package-lock.json

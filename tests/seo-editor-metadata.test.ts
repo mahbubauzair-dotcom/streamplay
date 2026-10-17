@@ -343,7 +343,7 @@ describe("shell metadata canonical strategy", () => {
 // ---------------------------------------------------------------------------
 
 describe("scan comparison comparability", () => {
-  const scan = (over: Partial<Scan>): Scan => ({
+  const scan = (over: Partial<Scan> = {}): Scan => ({
     id: "s",
     origin: "https://stream.playbeatdigital.store",
     started_at: "2026-10-16T00:00:00Z",

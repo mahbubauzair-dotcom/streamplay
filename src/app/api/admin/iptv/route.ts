@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth"
+import { requireAdmin } from "@/lib/admin-auth"
 import { countChannelsByIdPrefix } from "@/lib/catalog"
 import { describeSlots, getProviderConfig, type LineId } from "@/lib/provider/config"
 import {
@@ -50,7 +50,8 @@ function buildSnapshot() {
 }
 
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
   const cfg = getProviderConfig()
   const snap = buildSnapshot()
   if (!cfg.configured) {
@@ -64,7 +65,8 @@ export async function GET(req: NextRequest) {
 
 /** POST { action: "health-check" } — run a single-flight all-line health check. */
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
 
   const cfg = getProviderConfig()
   if (!cfg.configured) {

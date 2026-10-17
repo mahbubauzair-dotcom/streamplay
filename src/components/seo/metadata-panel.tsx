@@ -38,6 +38,9 @@ interface InventoryRow {
   robots: string
   ogTitle: string | null
   ogDescription: string | null
+  twitterTitle: string | null
+  twitterDescription: string | null
+  twitterImage: string | null
   warnings: string[]
   issues: string[]
 }
@@ -76,6 +79,18 @@ type Draft = {
   ogTitle: string
   ogDescription: string
   ogImage: string
+  twitterTitle: string
+  twitterDescription: string
+  twitterImage: string
+}
+
+interface VersionRow {
+  id: number
+  title: string | null
+  description: string | null
+  changed_fields: string[]
+  saved_by: string
+  saved_at: string
 }
 
 const ISSUE_LABELS: Record<string, string> = {
@@ -98,6 +113,9 @@ function toDraft(r: InventoryRow): Draft {
     ogTitle: r.ogTitle ?? "",
     ogDescription: r.ogDescription ?? "",
     ogImage: "",
+    twitterTitle: r.twitterTitle ?? "",
+    twitterDescription: r.twitterDescription ?? "",
+    twitterImage: r.twitterImage ?? "",
   }
 }
 
@@ -111,7 +129,10 @@ function draftDirty(r: InventoryRow, d: Draft): boolean {
     d.robots !== (r.robots ?? "") ||
     d.ogTitle !== (r.ogTitle ?? "") ||
     d.ogDescription !== (r.ogDescription ?? "") ||
-    d.ogImage !== ""
+    d.ogImage !== "" ||
+    d.twitterTitle !== (r.twitterTitle ?? "") ||
+    d.twitterDescription !== (r.twitterDescription ?? "") ||
+    d.twitterImage !== (r.twitterImage ?? "")
   )
 }
 
@@ -131,11 +152,13 @@ export function MetadataPanel({ token }: { token: string }) {
   const [type, setType] = useState("")
   const [source, setTypeSource] = useState("")
   const [issue, setIssue] = useState("")
+  const [pageSize, setPageSize] = useState(50)
   const [page, setPage] = useState(1)
 
   const [editing, setEditing] = useState<InventoryRow | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
+  const [versions, setVersions] = useState<{ available: boolean; versions: VersionRow[] } | null>(null)
 
   const [proposals, setProposals] = useState<BulkProposal[] | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -152,7 +175,7 @@ export function MetadataPanel({ token }: { token: string }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const params = new URLSearchParams({ page: String(page), pageSize: "50" })
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
       if (q) params.set("q", q)
       if (type) params.set("type", type)
       if (source) params.set("source", source)
@@ -169,7 +192,7 @@ export function MetadataPanel({ token }: { token: string }) {
     } finally {
       setLoading(false)
     }
-  }, [token, page, q, type, source, issue])
+  }, [token, page, pageSize, q, type, source, issue])
 
   useEffect(() => {
     let cancelled = false
@@ -184,6 +207,18 @@ export function MetadataPanel({ token }: { token: string }) {
   const openEditor = (r: InventoryRow) => {
     setEditing(r)
     setDraft(toDraft(r))
+    setVersions(null)
+    // real save history for this page (best-effort; honest empty state)
+    void (async () => {
+      try {
+        const res = await fetch(`/api/admin/seo/metadata-versions?url=${encodeURIComponent(r.url)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) setVersions(await res.json())
+      } catch {
+        /* versions stay unavailable — nothing fabricated */
+      }
+    })()
   }
 
   const save = async () => {
@@ -204,6 +239,9 @@ export function MetadataPanel({ token }: { token: string }) {
           ogTitle: draft.ogTitle,
           ogDescription: draft.ogDescription,
           ogImage: draft.ogImage,
+          twitterTitle: draft.twitterTitle,
+          twitterDescription: draft.twitterDescription,
+          twitterImage: draft.twitterImage,
         }),
       })
       const json = (await res.json()) as { ok?: boolean; error?: string; errors?: string[] }
@@ -337,6 +375,21 @@ export function MetadataPanel({ token }: { token: string }) {
             ))}
           </select>
         ))}
+        <select
+          value={pageSize}
+          onChange={(e) => {
+            setPageSize(Number(e.target.value))
+            setPage(1)
+          }}
+          className="h-9 rounded-full border border-white/10 bg-white/5 px-3 text-[12px] text-white/80"
+          aria-label="Rows per page"
+        >
+          {[25, 50, 100, 200].map((n) => (
+            <option key={n} value={n} className="bg-[#16181f]">
+              {n} / page
+            </option>
+          ))}
+        </select>
         <Button onClick={detectBulk} disabled={bulkBusy} variant="outline" className="h-9 rounded-full border-white/15 bg-white/5 hover:bg-white/10">
           {bulkBusy ? <RefreshCw className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Info className="mr-2 h-3.5 w-3.5" />}
           Find metadata issues
@@ -580,6 +633,54 @@ export function MetadataPanel({ token }: { token: string }) {
                     <label className="mb-1 block text-[11px] text-white/60" htmlFor="meta-ogi">og:image URL</label>
                     <Input id="meta-ogi" value={draft.ogImage} onChange={(e) => setDraft({ ...draft, ogImage: e.target.value })} placeholder="empty = current artwork" className="h-9 rounded-lg border-white/10 bg-white/5 font-mono text-[12px]" />
                   </div>
+                  <div className="border-t border-white/10 pt-3">
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-white/40">Twitter / X card overrides (optional)</p>
+                    <div className="space-y-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] text-white/60" htmlFor="meta-twt">twitter:title</label>
+                        <Input id="meta-twt" value={draft.twitterTitle} onChange={(e) => setDraft({ ...draft, twitterTitle: e.target.value })} className="h-9 rounded-lg border-white/10 bg-white/5" />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-white/60" htmlFor="meta-twd">twitter:description</label>
+                        <Input id="meta-twd" value={draft.twitterDescription} onChange={(e) => setDraft({ ...draft, twitterDescription: e.target.value })} className="h-9 rounded-lg border-white/10 bg-white/5" />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-white/60" htmlFor="meta-twi">twitter:image URL</label>
+                        <Input id="meta-twi" value={draft.twitterImage} onChange={(e) => setDraft({ ...draft, twitterImage: e.target.value })} placeholder="empty = og:image fallback" className="h-9 rounded-lg border-white/10 bg-white/5 font-mono text-[12px]" />
+                      </div>
+                      <p className="text-[10px] text-white/35">
+                        Twitter fields need the <code className="font-mono">schema-seo-editor-extras.sql</code> migration; without it they are
+                        saved as part of the row only when the columns exist.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <details className="rounded-lg border border-white/10 bg-white/[0.02] p-3">
+                <summary className="cursor-pointer text-[12px] font-semibold text-white/70">Version history</summary>
+                <div className="mt-3">
+                  {!versions ? (
+                    <p className="text-[11px] text-white/35">Loading history…</p>
+                  ) : !versions.available ? (
+                    <p className="text-[11px] text-white/35">
+                      History unavailable — run <code className="font-mono">schema-seo-editor-extras.sql</code> to start recording changes.
+                    </p>
+                  ) : versions.versions.length === 0 ? (
+                    <p className="text-[11px] text-white/35">No saves recorded yet for this page.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {versions.versions.map((v) => (
+                        <li key={v.id} className="rounded-lg border border-white/10 bg-white/[0.02] p-2 text-[11px]">
+                          <p className="text-white/60">
+                            {new Date(v.saved_at).toLocaleString()} · by {v.saved_by} · {v.changed_fields.join(", ")}
+                          </p>
+                          {v.title && <p className="truncate text-white/80">{v.title}</p>}
+                          {v.description && <p className="truncate text-white/45">{v.description}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </details>
 

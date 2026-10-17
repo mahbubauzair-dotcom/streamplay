@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { listScans, getScan, getIssues, getPages, seoStoreAvailable } from "@/lib/seo/store"
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth"
+import { requireAdmin } from "@/lib/admin-auth"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -12,7 +12,8 @@ export const maxDuration = 60 // literal required by Next segment config; Hobby 
  *                                        (issues + crawled pages)
  */
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
   if (!seoStoreAvailable()) {
     return NextResponse.json({ available: false, reason: "Supabase env not configured or schema-seo.sql not applied" })
   }

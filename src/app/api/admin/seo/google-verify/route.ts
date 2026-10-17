@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth";
+import { requireSuperAdmin } from "@/lib/admin-auth";
 import { deleteSetting, getSetting, setSetting } from "@/lib/seo/store";
 import { invalidateOverrideCache } from "@/lib/seo/effective-metadata";
 
@@ -41,7 +41,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const gate = await requireSuperAdmin(req);
+  if (!gate.ok) return gate.response;
   let body: { file?: string };
   try {
     body = (await req.json()) as typeof body;
@@ -72,7 +73,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const gate = await requireSuperAdmin(req);
+  if (!gate.ok) return gate.response;
   const ok = await deleteSetting("google_site_verification");
   if (!ok) return NextResponse.json({ error: "settings storage unavailable" }, { status: 503 });
   invalidateOverrideCache();

@@ -1,37 +1,28 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getFlagsFor, queryChannels, type QueryResult } from "@/lib/catalog"
 import { insertStreamChecks, refreshStreamFlags } from "@/lib/stream-flags"
+import { requireAdmin } from "@/lib/admin-auth"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 /**
- * Admin stream panel API — token-gated via the ADMIN_TOKEN env var.
+ * Admin stream panel API — gated by Supabase admin_roles (see
+ * src/lib/admin-auth.ts): every call must carry a valid admin session's
+ * access token; enforcement is entirely server-side.
  *
  *   GET  /api/admin/streams?q=...&page=1     search the directory (incl. hidden)
  *   POST /api/admin/streams                  { channelId, action } where action is
  *                                            "unlist" | "restore" | "probe"
  *
- * If ADMIN_TOKEN is not set the API reports itself as not configured instead
- * of pretending to work — the panel then shows setup instructions.
+ * When Supabase auth is not configured the API reports itself as not
+ * configured instead of pretending to work — the panel then shows setup
+ * instructions.
  */
 
-function tokenOk(req: NextRequest): boolean {
-  const token = process.env.ADMIN_TOKEN
-  if (!token) return false
-  const header = req.headers.get("authorization") ?? ""
-  return header === `Bearer ${token}`
-}
-
-function unauthorized() {
-  return NextResponse.json(
-    { error: "unauthorized", configured: Boolean(process.env.ADMIN_TOKEN) },
-    { status: 401 }
-  )
-}
-
 export async function GET(req: NextRequest) {
-  if (!tokenOk(req)) return unauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
   const sp = req.nextUrl.searchParams
   const result: QueryResult = queryChannels({
     q: sp.get("q") ?? undefined,
@@ -48,7 +39,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!tokenOk(req)) return unauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
   let body: { channelId?: string; action?: string }
   try {
     body = (await req.json()) as typeof body

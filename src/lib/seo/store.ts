@@ -1,31 +1,38 @@
 /**
  * Persistence for the SEO audit module — raw PostgREST via fetch, exactly
- * like lib/stream-flags.ts. The Supabase anon key is a SERVER-side env var
- * and never ships to the browser; tables are RLS-enabled (see
- * supabase/schema-seo.sql). All API routes check ADMIN_TOKEN before any of
- * these functions is reachable.
+ * like lib/stream-flags.ts. Keys are SERVER-side env vars and never ship to
+ * the browser; tables are RLS-enabled (see supabase/schema-seo.sql and
+ * supabase/schema-seo-lockdown.sql). All API routes check ADMIN_TOKEN before
+ * any of these functions is reachable.
+ *
+ * Key selection: SUPABASE_SERVICE_ROLE_KEY is preferred when the owner has
+ * configured it (required once schema-seo-lockdown.sql revokes anon access);
+ * the anon key keeps working for deployments that have not locked down.
  *
  * Every function degrades gracefully: with Supabase unconfigured the module
  * still runs and reports persisted:false instead of pretending.
  */
 
 const SUPABASE_URL = process.env.SUPABASE_URL
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY
+const SUPABASE_KEY = SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY
 
 export function seoStoreAvailable(): boolean {
-  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
+  return Boolean(SUPABASE_URL && SUPABASE_KEY)
 }
 
 function headers(extra: Record<string, string> = {}): Record<string, string> {
   return {
-    apikey: SUPABASE_ANON_KEY as string,
-    authorization: `Bearer ${SUPABASE_ANON_KEY as string}`,
+    apikey: SUPABASE_KEY as string,
+    authorization: `Bearer ${SUPABASE_KEY as string}`,
     "content-type": "application/json",
     ...extra,
   }
 }
 
-async function rest<T>(
+/** Raw PostgREST call — shared with satellite routes (issue-history, versions). */
+export async function rest<T>(
   path: string,
   init?: RequestInit & { prefer?: string }
 ): Promise<T[] | null> {
@@ -232,8 +239,24 @@ export interface MetadataOverrideRow {
   og_title: string | null
   og_description: string | null
   og_image: string | null
+  twitter_title?: string | null
+  twitter_description?: string | null
+  twitter_image?: string | null
   updated_at: string
   updated_by: string
+}
+
+/**
+ * Probe (once per process) whether the twitter_* columns exist — the editor
+ * extras migration adds them. Pre-migration databases simply report false
+ * and the upsert omits those fields instead of failing.
+ */
+let twitterColumnsCache: boolean | null = null
+export async function twitterColumnsAvailable(): Promise<boolean> {
+  if (twitterColumnsCache !== null) return twitterColumnsCache
+  const rows = await rest<Record<string, unknown>>(`seo_metadata_overrides?select=twitter_title&limit=1`)
+  twitterColumnsCache = rows !== null
+  return twitterColumnsCache
 }
 
 /** null = store unavailable (schema not applied / Supabase env missing). */
@@ -253,12 +276,71 @@ export async function getMetadataOverride(url: string): Promise<MetadataOverride
 export async function upsertMetadataOverride(
   row: Omit<MetadataOverrideRow, "updated_at" | "updated_by"> & { updated_by?: string }
 ): Promise<boolean> {
+  const payload: Record<string, unknown> = {
+    ...row,
+    updated_at: new Date().toISOString(),
+    updated_by: row.updated_by ?? "admin",
+  }
+  // Only send twitter_* fields when the columns exist (editor-extras migration)
+  // AND at least one is set — keeps pre-migration databases working.
+  const twitterSet = [row.twitter_title, row.twitter_description, row.twitter_image].some((v) => v && v.trim() !== "")
+  if (!(await twitterColumnsAvailable()) || (!twitterSet && !(await overrideHasTwitter(row.url)))) {
+    delete payload.twitter_title
+    delete payload.twitter_description
+    delete payload.twitter_image
+  }
   const rows = await rest("seo_metadata_overrides", {
     method: "POST",
-    body: JSON.stringify({ ...row, updated_at: new Date().toISOString(), updated_by: row.updated_by ?? "admin" }),
+    body: JSON.stringify(payload),
     prefer: "resolution=merge-duplicates",
   })
   return rows !== null
+}
+
+async function overrideHasTwitter(url: string): Promise<boolean> {
+  const rows = await rest<{ twitter_title: string | null }>(
+    `seo_metadata_overrides?select=twitter_title&url=eq.${encodeURIComponent(url)}`
+  )
+  return Boolean(rows && rows.length > 0 && rows[0].twitter_title)
+}
+
+// ---------- metadata version history (schema-seo-editor-extras.sql) ----------
+
+export interface MetadataVersionRow {
+  id: number
+  url: string
+  title: string | null
+  description: string | null
+  focus_keyword: string | null
+  changed_fields: string[]
+  saved_by: string
+  saved_at: string
+}
+
+/**
+ * Best-effort version snapshot after each override save. If the versions
+ * table does not exist yet (migration not applied) the insert fails and is
+ * swallowed — the main save is never blocked by history bookkeeping.
+ */
+export async function insertMetadataVersion(row: {
+  url: string
+  title: string | null
+  description: string | null
+  focus_keyword: string | null
+  changed_fields: string[]
+  saved_by: string
+}): Promise<boolean> {
+  const res = await rest("seo_metadata_versions", {
+    method: "POST",
+    body: JSON.stringify({ ...row, saved_at: new Date().toISOString() }),
+  })
+  return res !== null
+}
+
+export async function listMetadataVersions(url: string, limit = 20): Promise<MetadataVersionRow[] | null> {
+  return rest<MetadataVersionRow>(
+    `seo_metadata_versions?select=*&url=eq.${encodeURIComponent(url)}&order=saved_at.desc&limit=${Math.min(100, Math.max(1, limit))}`
+  )
 }
 
 export async function deleteMetadataOverride(url: string): Promise<boolean> {

@@ -1,24 +1,181 @@
 import { NextRequest, NextResponse } from "next/server"
 
 /**
- * Shared admin gate for the SEO module API — identical semantics to the
- * existing /api/admin/streams route: Bearer ADMIN_TOKEN, and when the token
- * is not configured the API reports { error, configured:false } so the panel
- * can honestly say "not configured" instead of pretending.
+ * StreamPlay admin authorization — Supabase Auth + admin_roles (server-enforced).
+ *
+ * The legacy shared ADMIN_TOKEN system is REMOVED. There is no fallback, no
+ * master token and no backdoor: every admin API call must present a valid
+ * Supabase access token (signed in via /admin with email+password), and the
+ * signed-in user must have a row in the `admin_roles` table with role
+ * "admin" or "super_admin" (see supabase/sql/setup_admin.sql).
+ *
+ * Verification is always server-side, per request:
+ *   1. GET {SUPABASE_URL}/auth/v1/user with the caller's access token —
+ *      proves who they are (Supabase signs the token; we never parse it
+ *      locally).
+ *   2. Read the caller's role from `admin_roles`:
+ *        - SUPABASE_SERVICE_ROLE_KEY set → service-key REST read (bypasses
+ *          RLS; the lockdown-safe path, recommended in production).
+ *        - otherwise → the same read with the caller's own access token;
+ *          the "admin role self read" RLS policy (auth.uid() = user_id)
+ *          permits exactly that one row.
+ *      A user without an admin_roles row — or with any other role value —
+ *      is denied. Revoking access is deleting the row: it takes effect on
+ *      the very next API call (nothing is cached).
+ *
+ * Role management itself happens only in the Supabase Dashboard (owner),
+ * which bypasses RLS by design; there is deliberately no client-facing API
+ * that can read or write other users' roles.
  */
 
-export function adminTokenOk(req: NextRequest): boolean {
-  const token = process.env.ADMIN_TOKEN
-  if (!token) return false
-  const header = req.headers.get("authorization") ?? ""
-  return header === `Bearer ${token}`
+export type AdminRole = "admin" | "super_admin"
+
+export interface AdminIdentity {
+  userId: string
+  email: string | null
+  role: AdminRole
 }
 
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
+const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+const SUPABASE_SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+/** Admin APIs are usable only when the auth backend itself is configured. */
+export function adminConfigured(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_ANON)
+}
+
+/** Extract the Bearer access token from the request (null when absent). */
+export function bearerTokenFrom(req: NextRequest): string | null {
+  const header = req.headers.get("authorization") ?? ""
+  const m = header.match(/^Bearer\s+(.+)$/i)
+  const token = m?.[1]?.trim()
+  return token ? token : null
+}
+
+interface FetchLike {
+  (input: string, init?: { headers: Record<string, string>; signal?: never }): Promise<{
+    ok: boolean
+    status: number
+    json: () => Promise<unknown>
+  }>
+}
+
+/**
+ * Core verification — network-touching logic isolated here so tests can
+ * inject a fake fetch and stay network-free.
+ *
+ * Returns the admin identity, or null when the token is invalid OR the user
+ * has no admin role (both are "unauthorized" from the route's perspective;
+ * /api/admin/whoami re-runs the auth step alone to tell them apart).
+ */
+export async function verifyAdminAccessToken(
+  accessToken: string,
+  deps?: { fetch?: FetchLike }
+): Promise<AdminIdentity | null> {
+  if (!adminConfigured()) return null
+  if (accessToken.length > 4096) return null // sanity cap
+  const doFetch = (deps?.fetch ?? fetch) as FetchLike
+  const url = SUPABASE_URL as string
+  const anon = SUPABASE_ANON as string
+
+  // 1 — identity: Supabase validates the JWT itself
+  let userId: string
+  let email: string | null
+  try {
+    const res = await doFetch(`${url}/auth/v1/user`, {
+      headers: { apikey: anon, Authorization: `Bearer ${accessToken}` },
+    })
+    if (!res.ok) return null
+    const user = (await res.json()) as { id?: unknown; email?: unknown }
+    if (typeof user?.id !== "string" || user.id.length === 0) return null
+    userId = user.id
+    email = typeof user?.email === "string" ? user.email : null
+  } catch {
+    return null
+  }
+
+  // 2 — authorization: role row for exactly this user
+  let role: AdminRole | null = null
+  try {
+    const headers = SUPABASE_SERVICE
+      ? { apikey: SUPABASE_SERVICE, Authorization: `Bearer ${SUPABASE_SERVICE}` }
+      : { apikey: anon, Authorization: `Bearer ${accessToken}` } // RLS self read
+    const res = await doFetch(
+      `${url}/rest/v1/admin_roles?user_id=eq.${encodeURIComponent(userId)}&select=user_id,role`,
+      { headers }
+    )
+    if (!res.ok) return null
+    const rows = (await res.json()) as Array<{ role?: unknown }>
+    const value = Array.isArray(rows) && rows.length === 1 ? rows[0]?.role : undefined
+    role = value === "admin" || value === "super_admin" ? value : null
+  } catch {
+    return null
+  }
+
+  if (!role) return null
+  return { userId, email, role }
+}
+
+export type AdminGate =
+  | { ok: true; identity: AdminIdentity }
+  | { ok: false; response: NextResponse }
+
+/** 401 — no/invalid token, or token valid but no admin role. */
 export function adminUnauthorized(): NextResponse {
   return NextResponse.json(
-    { error: "unauthorized", configured: Boolean(process.env.ADMIN_TOKEN) },
+    { error: "unauthorized", configured: adminConfigured() },
     { status: 401 }
   )
+}
+
+/** 403 — authenticated, but the role does not meet this route's bar. */
+export function adminForbidden(identity?: { email: string | null }): NextResponse {
+  return NextResponse.json(
+    { error: "forbidden", email: identity?.email ?? null },
+    { status: 403 }
+  )
+}
+
+/** 503 — deployment has not connected Supabase auth; honest, not fake. */
+export function adminNotConfigured(): NextResponse {
+  return NextResponse.json(
+    {
+      error: "auth not configured",
+      configured: false,
+      hint: "Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, then create an admin via supabase/sql/setup_admin.sql.",
+    },
+    { status: 503 }
+  )
+}
+
+/**
+ * Gate for admin routes: requires any admin_roles row (admin or super_admin).
+ * Usage:
+ *   const gate = await requireAdmin(req)
+ *   if (!gate.ok) return gate.response
+ */
+export async function requireAdmin(req: NextRequest): Promise<AdminGate> {
+  if (!adminConfigured()) return { ok: false, response: adminNotConfigured() }
+  const token = bearerTokenFrom(req)
+  if (!token) return { ok: false, response: adminUnauthorized() }
+  const identity = await verifyAdminAccessToken(token)
+  if (!identity) return { ok: false, response: adminUnauthorized() }
+  return { ok: true, identity }
+}
+
+/**
+ * Gate for super-admin-only routes (Google API connection management etc.).
+ * Authenticated admins with role "admin" receive 403 (not 401): they are
+ * known to the system, just not allowed here.
+ */
+export async function requireSuperAdmin(req: NextRequest): Promise<AdminGate> {
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate
+  if (gate.identity.role !== "super_admin") {
+    return { ok: false, response: adminForbidden(gate.identity) }
+  }
+  return gate
 }
 
 /**

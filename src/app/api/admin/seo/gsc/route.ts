@@ -10,7 +10,7 @@ import {
   resolveProperty,
 } from "@/lib/seo/gsc"
 import { setGscToken, clearGscToken, saveGscSnapshot, getSetting, setSetting } from "@/lib/seo/store"
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth"
+import { requireAdmin, requireSuperAdmin, selfOrigin } from "@/lib/admin-auth"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -37,7 +37,8 @@ function oauthRedirectUri(req: NextRequest): string {
 }
 
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
 
   if (!gscConfigured()) {
     return NextResponse.json({
@@ -65,7 +66,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireSuperAdmin(req)
+  if (!gate.ok) return gate.response
   if (!oauthConfigured()) {
     const sa = serviceAccount()
     return NextResponse.json(
@@ -103,7 +105,8 @@ export async function POST(req: NextRequest) {
 
 /** PUT — select the property used by reports/inspections/sitemaps. */
 export async function PUT(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireSuperAdmin(req)
+  if (!gate.ok) return gate.response
   let body: { property?: string }
   try {
     body = (await req.json()) as typeof body
@@ -119,7 +122,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireSuperAdmin(req)
+  if (!gate.ok) return gate.response
   invalidateCache()
   const ok = await clearGscToken()
   return NextResponse.json({ ok, note: ok ? null : "Supabase unavailable — token row may remain" })

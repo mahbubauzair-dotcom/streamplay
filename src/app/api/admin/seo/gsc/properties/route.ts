@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { listSites } from "@/lib/seo/gsc";
 import { getSetting } from "@/lib/seo/store";
 
@@ -14,7 +14,8 @@ export const maxDuration = 60;
  * properties; empty list + honest state when Google returns none.
  */
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const gate = await requireAdmin(req);
+  if (!gate.ok) return gate.response;
 
   const res = await listSites();
   if (!res.ok) return NextResponse.json({ state: res.state, sites: [] });

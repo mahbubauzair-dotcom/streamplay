@@ -13,6 +13,7 @@
  * a single Vercel Hobby function invocation (60 s cap).
  */
 
+import { createHash } from "crypto"
 import { parseRobotsTxt, NO_ROBOTS, type RobotsRules } from "./robots"
 import { safeFetch } from "./ssrf"
 
@@ -52,6 +53,10 @@ export interface PageAudit {
   favicon: boolean
   linksFound: number
   internalLinks: number
+  imgTotal: number
+  imgMissingAlt: number
+  jsonldBlocks: number
+  jsonldInvalid: number
   notes: string[]
 }
 
@@ -62,8 +67,26 @@ export interface CrawlResult {
   truncated: boolean
   pages: PageAudit[]
   issues: SeoIssue[]
-  robots: { found: boolean; sitemapDirectives: string[]; blocksEverything: boolean; size: number }
-  sitemap: { found: boolean; urlCount: number; crossOriginUrls: number; error?: string }
+  robots: {
+    found: boolean
+    sitemapDirectives: string[]
+    blocksEverything: boolean
+    size: number
+    httpStatus: number
+    fetchMs: number
+    sha256: string
+  }
+  sitemap: {
+    found: boolean
+    urlCount: number
+    crossOriginUrls: number
+    error?: string
+    httpStatus: number
+    contentType: string
+    bytes: number
+    fetchMs: number
+    lastmodSample: string[]
+  }
   resources: { url: string; status: number; ok: boolean; note: string }[]
   counts: Record<Severity, number>
 }
@@ -78,7 +101,36 @@ interface ParsedPage {
   viewport: boolean
   ogTags: number
   favicon: boolean
+  imgTotal: number
+  imgMissingAlt: number
+  jsonldBlocks: number
+  jsonldInvalid: number
   links: { href: string; isSameOrigin: boolean; isHash: boolean }[]
+}
+
+/** Count <img> elements and how many lack an alt attribute (objectively measurable). */
+export function countImages(html: string): { total: number; missingAlt: number } {
+  const imgs = html.match(/<img\b[^>]*>/gi) ?? []
+  let missingAlt = 0
+  for (const tag of imgs) {
+    const m = tag.match(/\balt=["']([^"']*)["']/i)
+    if (!m || m[1].trim() === "") missingAlt++
+  }
+  return { total: imgs.length, missingAlt }
+}
+
+/** Count JSON-LD blocks and how many fail JSON.parse (syntax check only). */
+export function countJsonLd(html: string): { blocks: number; invalid: number } {
+  const blocks = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)]
+  let invalid = 0
+  for (const b of blocks) {
+    try {
+      JSON.parse(b[1].trim())
+    } catch {
+      invalid++
+    }
+  }
+  return { blocks: blocks.length, invalid }
 }
 
 // ---------- HTML parsing (tag-scoped regex; inputs are our own pages) ----------
@@ -149,6 +201,8 @@ export function parseHtml(html: string, baseUrl: string): ParsedPage {
     /<link[^>]+rel=["']apple-touch-icon["']/i.test(html)
   const lang = (html.match(/<html[^>]+lang=["']([^"']*)["']/i) ?? [])[1] ?? ""
   const viewport = !!metaContent(html, "viewport")
+  const imgs = countImages(html)
+  const jsonld = countJsonLd(html)
 
   return {
     title,
@@ -160,6 +214,10 @@ export function parseHtml(html: string, baseUrl: string): ParsedPage {
     viewport,
     ogTags,
     favicon,
+    imgTotal: imgs.total,
+    imgMissingAlt: imgs.missingAlt,
+    jsonldBlocks: jsonld.blocks,
+    jsonldInvalid: jsonld.invalid,
     links,
   }
 }
@@ -206,7 +264,7 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
   const issues: SeoIssue[] = []
   const deadline = () => start + BUDGET_MS - Date.now() < 3000 // stop when <3s remain
 
-  // 1) robots.txt
+  // 1) robots.txt (with live fetch evidence)
   const robotsRes = await safeFetch(`${origin}/robots.txt`, origin, { timeoutMs: FETCH_TIMEOUT_MS })
   let robots: RobotsRules = NO_ROBOTS
   let robotsSize = 0
@@ -214,15 +272,29 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
     robots = parseRobotsTxt(robotsRes.body)
     robotsSize = robotsRes.body.length
   }
+  const robotsSha256 = robotsRes.body ? createHash("sha256").update(robotsRes.body).digest("hex") : ""
 
-  // 2) sitemap.xml
+  // 2) sitemap.xml (with live fetch evidence)
   const sitemapRes = await safeFetch(`${origin}/sitemap.xml`, origin, { timeoutMs: FETCH_TIMEOUT_MS })
-  const sitemap = { found: false, urlCount: 0, crossOriginUrls: 0, error: undefined as string | undefined }
+  const sitemap = {
+    found: false,
+    urlCount: 0,
+    crossOriginUrls: 0,
+    error: undefined as string | undefined,
+    httpStatus: sitemapRes.status,
+    contentType: sitemapRes.contentType,
+    bytes: sitemapRes.body?.length ?? 0,
+    fetchMs: sitemapRes.elapsedMs,
+    lastmodSample: [] as string[],
+  }
   let sitemapUrls: string[] = []
   if (sitemapRes.ok && sitemapRes.body) {
     sitemap.found = true
     sitemapUrls = [...sitemapRes.body.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map((m) => m[1])
     sitemap.urlCount = sitemapUrls.length
+    sitemap.lastmodSample = [...sitemapRes.body.matchAll(/<lastmod>\s*([^<]+?)\s*<\/lastmod>/gi)]
+      .map((m) => m[1])
+      .slice(0, 3)
     sitemap.crossOriginUrls = sitemapUrls.filter((u) => {
       try {
         return new URL(u).origin !== origin
@@ -275,6 +347,10 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
       favicon: parsed?.favicon ?? false,
       linksFound: parsed?.links.length ?? 0,
       internalLinks: parsed?.links.filter((l) => l.isSameOrigin && !l.isHash).length ?? 0,
+      imgTotal: parsed?.imgTotal ?? 0,
+      imgMissingAlt: parsed?.imgMissingAlt ?? 0,
+      jsonldBlocks: parsed?.jsonldBlocks ?? 0,
+      jsonldInvalid: parsed?.jsonldInvalid ?? 0,
       notes,
     })
   }
@@ -366,145 +442,23 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
     }
   }
 
-  // 7) per-page + site-level issue generation
+  // 7) per-page + site-level issue generation (shared checks, all groups on)
+  const sitemapUrlSet = new Set(sitemapUrls.map((u) => { try { return new URL(u).toString() } catch { return u } }))
   for (const p of pages) {
-    if (p.status !== 200) {
+    issues.push(...pageIssues(p, ALL_CHECK_GROUPS))
+    // sitemap hygiene: an indexable sitemap must not list noindex pages
+    if (sitemap.found && !p.indexable && p.status === 200 && sitemapUrlSet.has(p.url)) {
       issues.push({
-        severity: "high",
+        severity: "medium",
         category: "crawl",
-        check: "Page not reachable",
+        check: "Sitemap contains noindex URL",
         url: p.url,
-        detail: `Crawler received HTTP ${p.status}${p.notes.length ? ` (${p.notes.join(", ")})` : ""}.`,
-        fix: "Make the page return 200 with content, or redirect to a working page.",
-      })
-      continue
-    }
-    if (/noindex/.test(p.metaRobots)) {
-      issues.push({
-        severity: "high",
-        category: "crawl",
-        check: "Page marked noindex",
-        url: p.url,
-        detail: `meta robots = "${p.metaRobots}" — search engines are told to exclude this page.`,
-        fix: 'Remove "noindex" from the meta robots tag if this page should rank.',
-      })
-    }
-    if (!p.title) {
-      issues.push({
-        severity: "high",
-        category: "metadata",
-        check: "Missing title",
-        url: p.url,
-        detail: "No <title> tag found — Google will invent a title from page text.",
-        fix: "Add a unique, descriptive <title> (30–60 characters) in the app's metadata export.",
-      })
-    } else if (p.titleLen > 60) {
-      issues.push({
-        severity: "low",
-        category: "metadata",
-        check: "Title longer than 60 chars",
-        url: p.url,
-        detail: `Title is ${p.titleLen} characters and may be truncated in results.`,
-        fix: "Shorten the title to ≤60 characters while keeping the brand + key topic.",
-      })
-    } else if (p.titleLen < 15) {
-      issues.push({
-        severity: "medium",
-        category: "metadata",
-        check: "Title very short",
-        url: p.url,
-        detail: `Title is only ${p.titleLen} characters.`,
-        fix: "Make the title more descriptive (30–60 characters).",
-      })
-    }
-    if (!p.description) {
-      issues.push({
-        severity: "medium",
-        category: "metadata",
-        check: "Missing meta description",
-        url: p.url,
-        detail: "No meta description — search engines will snippet page text at will.",
-        fix: "Add a 70–160 character meta description summarizing the page.",
-      })
-    } else if (p.descriptionLen > 160) {
-      issues.push({
-        severity: "low",
-        category: "metadata",
-        check: "Meta description longer than 160 chars",
-        url: p.url,
-        detail: `Description is ${p.descriptionLen} characters; it will be truncated.`,
-        fix: "Trim the description to ≤160 characters.",
-      })
-    }
-    if (p.h1Count === 0) {
-      issues.push({
-        severity: "medium",
-        category: "content",
-        check: "Missing H1",
-        url: p.url,
-        detail: "No <h1> heading found on the rendered HTML.",
-        fix: "Add one <h1> that states the page's main topic.",
-      })
-    } else if (p.h1Count > 1) {
-      issues.push({
-        severity: "low",
-        category: "content",
-        check: "Multiple H1 tags",
-        url: p.url,
-        detail: `${p.h1Count} <h1> elements found.`,
-        fix: "Keep a single <h1>; demote the others to <h2>.",
-      })
-    }
-    if (!p.canonical) {
-      issues.push({
-        severity: "medium",
-        category: "metadata",
-        check: "Missing canonical URL",
-        url: p.url,
-        detail: "No <link rel=canonical> — duplicate-URL variants may compete.",
-        fix: "Add a self-referencing canonical link in the page metadata.",
-      })
-    } else if (!p.canonicalSelf) {
-      issues.push({
-        severity: "high",
-        category: "metadata",
-        check: "Canonical points elsewhere",
-        url: p.url,
-        detail: `Canonical is ${p.canonical} — this page delegates its ranking to another URL.`,
-        fix: "Point the canonical at this page's own URL unless consolidation is intended.",
-      })
-    }
-    if (!p.viewport) {
-      issues.push({
-        severity: "medium",
-        category: "structure",
-        check: "Missing viewport meta",
-        url: p.url,
-        detail: "No viewport meta tag — mobile-friendly label at risk.",
-        fix: 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.',
-      })
-    }
-    if (!p.lang) {
-      issues.push({
-        severity: "low",
-        category: "structure",
-        check: "Missing html lang attribute",
-        url: p.url,
-        detail: "<html> has no lang attribute.",
-        fix: 'Set lang="en" (or the site language) on the <html> element.',
-      })
-    }
-    if (p.ogTags < 3) {
-      issues.push({
-        severity: "low",
-        category: "social",
-        check: "Incomplete Open Graph tags",
-        url: p.url,
-        detail: `Only ${p.ogTags}/4 core og: tags present.`,
-        fix: "Add og:title, og:description, og:image and og:url for rich link previews.",
+        detail: "The page is listed in sitemap.xml but sends meta robots noindex — mixed signals for crawlers.",
+        fix: 'Remove the URL from the sitemap or drop "noindex" so the page can be indexed.',
       })
     }
   }
+
 
   const { duplicateTitles, duplicateDescriptions } = findDuplicates(pages.map(({ url, title, description }) => ({ url, title, description })))
   for (const [, urls] of duplicateTitles) {
@@ -605,7 +559,15 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
     truncated,
     pages,
     issues,
-    robots: { found: robots.found, sitemapDirectives: robots.sitemaps, blocksEverything: robots.blocksEverything, size: robotsSize },
+    robots: {
+      found: robots.found,
+      sitemapDirectives: robots.sitemaps,
+      blocksEverything: robots.blocksEverything,
+      size: robotsSize,
+      httpStatus: robotsRes.status,
+      fetchMs: robotsRes.elapsedMs,
+      sha256: robotsSha256,
+    },
     sitemap,
     resources,
     counts,
@@ -706,6 +668,10 @@ export async function crawlBatch(
       favicon: parsed?.favicon ?? false,
       linksFound: parsed?.links.length ?? 0,
       internalLinks: parsed?.links.filter((l) => l.isSameOrigin && !l.isHash).length ?? 0,
+      imgTotal: parsed?.imgTotal ?? 0,
+      imgMissingAlt: parsed?.imgMissingAlt ?? 0,
+      jsonldBlocks: parsed?.jsonldBlocks ?? 0,
+      jsonldInvalid: parsed?.jsonldInvalid ?? 0,
       notes,
     }
     pages.push(audit)
@@ -736,6 +702,10 @@ function emptyAudit(url: string, notes: string[]): PageAudit {
     favicon: false,
     linksFound: 0,
     internalLinks: 0,
+    imgTotal: 0,
+    imgMissingAlt: 0,
+    jsonldBlocks: 0,
+    jsonldInvalid: 0,
     notes,
   }
 }
@@ -882,6 +852,26 @@ function pageIssues(p: PageAudit, groups: CheckGroup[]): SeoIssue[] {
       url: p.url,
       detail: `Only ${p.ogTags}/4 core og: tags present.`,
       fix: "Add og:title, og:description, og:image and og:url for rich link previews.",
+    })
+  }
+  if (has("content") && p.imgMissingAlt > 0) {
+    out.push({
+      severity: "low",
+      category: "content",
+      check: "Images missing alt text",
+      url: p.url,
+      detail: `${p.imgMissingAlt} of ${p.imgTotal} <img> elements have no alt attribute (or an empty one).`,
+      fix: "Give every content image a short, factual alt text; mark decorative images with alt=\"\".",
+    })
+  }
+  if (has("structure") && p.jsonldInvalid > 0) {
+    out.push({
+      severity: "medium",
+      category: "structure",
+      check: "Invalid structured data (JSON-LD)",
+      url: p.url,
+      detail: `${p.jsonldInvalid} of ${p.jsonldBlocks} JSON-LD blocks fail JSON.parse — search engines drop the whole block.`,
+      fix: "Fix the JSON-LD syntax error so the structured data becomes parseable.",
     })
   }
   return out

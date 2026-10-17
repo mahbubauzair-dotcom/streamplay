@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-auth";
 import { buildRegistry } from "@/lib/seo/registry";
 import { auditMetadata } from "@/lib/seo/metadata-audit";
 
@@ -12,7 +12,8 @@ export const maxDuration = 60;
  * Gated by the same Bearer ADMIN_TOKEN as the rest of /api/admin/*.
  */
 export function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const gate = await requireAdmin(req);
+  if (!gate.ok) return gate.response;
 
   const reg = buildRegistry();
   const audit = auditMetadata();

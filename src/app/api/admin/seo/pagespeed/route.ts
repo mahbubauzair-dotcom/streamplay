@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { runPageSpeed } from "@/lib/seo/pagespeed"
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth"
+import { requireAdmin, selfOrigin } from "@/lib/admin-auth"
 import { checkSameOriginUrl } from "@/lib/seo/ssrf"
 
 export const runtime = "nodejs"
@@ -21,7 +21,8 @@ const TTL = 10 * 60 * 1000
 let inflight: Promise<unknown> | null = null // one PSI call at a time (each takes 10–30s)
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const gate = await requireAdmin(req)
+  if (!gate.ok) return gate.response
 
   let body: { url?: string; strategy?: string }
   try {
@@ -53,7 +54,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "another PageSpeed run is in progress — try again in a few seconds" }, { status: 429 })
   }
 
-  const run = runPageSpeed(target, strategy, process.env.PAGESPEED_API_KEY)
+  // canonical name first; Vercel var may have been added as "PageSpeed_Insights_API"
+  const apiKey = process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API
+  const run = runPageSpeed(target, strategy, apiKey)
   inflight = run
   const result = await run.finally(() => {
     inflight = null
