@@ -73,11 +73,11 @@ describe("approved copy: landing metadata", () => {
 
   test("LIVE TV", () => {
     const l = landing("/live-tv/")
-    expect(l.title).toBe("Explore Live TV Channels, News & Sports | StreamPlay")
+    expect(l.title).toBe("Live TV Channels Online | News, Sports & Entertainment | StreamPlay")
     expect(l.description).toBe(
-      "Explore live TV channels on StreamPlay, including news, sports, music and entertainment. Browse the directory and check available streams."
+      "Explore live TV channels online on StreamPlay. Browse news, sports, entertainment, movies and music channels by category and country."
     )
-    expect(l.focusKeyword).toBe("live TV channels")
+    expect(l.focusKeyword).toBe("live TV channels online")
   })
 
   test("WATCH / BROWSE", () => {
