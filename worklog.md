@@ -391,3 +391,19 @@ Work Log:
 
 Stage Summary:
 - READY ON LOCAL BRANCH feat/hero-slide7-live-news (3e1b9f7): slide 7 only shows the owner's live-news press-conference art with premium navy overlay and responsive subject framing; all other slides, controls, routing and content byte-for-byte behaviour preserved. Awaiting owner approval to push/deploy (note: local main is already 4 commits ahead of origin from Tasks 23-25 + platform auto-commits).
+
+---
+Task ID: 27
+Agent: main (Z.ai)
+Task: Deploy owner-approved work (hero slide 7 + webseries) — sync GitHub
+
+Work Log:
+- Owner approval received ("Deploy and make sure everything is up to date in Github"). Platform auto-commit f595f80 (on main) had swept tool-results/upload/worklog Task 26 entry; hero code stayed on feat/hero-slide7-live-news (3e1b9f7), webseries still unmerged on feat/webseries-premium (cd22597).
+- Merged into main with ort strategy, zero conflicts: 006fabb <- feat/webseries-premium (15 files: /webseries/ premium discovery, /api/catalog/series, zeo.ts series gates, 4 hero JPEGs) then d094b9e <- feat/hero-slide7-live-news (5 files: live-news hero+thumb, hero-slides.ts, hero.tsx, optimize script).
+- Pre-push on merged main: bun test 183/183; production build PASS (/webseries ISR 1h, all routes intact).
+- Pushed main acdc1f3 -> d094b9e to GitHub; Vercel auto-deploy live ~50s (verified via scripts/poll_deploy_live.py markers /hero/live-news.jpg + /api/catalog/series -> 200; VERCEL_TOKEN not in env this session, prod-marker polling used instead).
+- Production verification: homepage HTML references hero/live-news.jpg (+ -t) only; image 200 (113,222B); browser (1440x900): slide 7 counter "07 / 07", <img src="/hero/live-news.jpg">, full content (STREAMPLAY PICKS / LIVE CHANNEL / CNN / Live · 24/7 / metadata / description / Watch live + Browse live TV), navy gradient + red accents; slide 1 still /hero/cricket.jpg (regression clean).
+- /webseries/ live: H1 "Big stories. One more episode.", spotlight carousel 01/04 (Carrie + picker), language chips with real counts (EN 2,392...), artwork disclaimer; /api/catalog/series total 5,599; /movies/ title + /api/catalog/movies total 1,459 unchanged.
+
+Stage Summary:
+- DEPLOYED: GitHub main == Vercel production == d094b9e. Hero slide 7 (CNN) shows owner-supplied live-news art; webseries premium discovery live; movies/live-tv/homepage regressions clean. Feature branches kept local for provenance (feat/webseries-premium, feat/hero-slide7-live-news); nothing left unpushed after this worklog commit.
