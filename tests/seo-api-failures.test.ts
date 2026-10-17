@@ -163,6 +163,45 @@ describe("admin permission gate (Supabase role verification)", () => {
     }
   })
 
+  test("malformed non-JWT token (Supabase replies 400) => 401, NOT 503 service-unavailable", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    globalThis.fetch = (async (input) => {
+      if (String(input).includes("/auth/v1/user")) {
+        // Gotrue's actual behaviour for garbage token strings: 400 bad_jwt
+        return new Response(
+          JSON.stringify({ code: 400, error_code: "bad_jwt", msg: "invalid claim: missing middle component" }),
+          { status: 400 }
+        )
+      }
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    const r = await verifyAdmin(mkReq("Bearer totally-fake-token-123"))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.status).toBe(401)
+      expect(r.error).toBe("invalid or expired session")
+      expect(r.configured).toBe(true)
+    }
+  })
+
+  test("genuine Supabase Auth outage (5xx) => honest 503", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    globalThis.fetch = (async (input) => {
+      if (String(input).includes("/auth/v1/user")) {
+        return new Response(JSON.stringify({ msg: "internal error" }), { status: 500 })
+      }
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    const r = await verifyAdmin(mkReq("Bearer good-token"))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.status).toBe(503)
+      expect(r.error).toBe("auth service unavailable")
+    }
+  })
+
   test("valid session WITHOUT admin_roles row => 403 not an administrator", async () => {
     process.env.SUPABASE_URL = "https://sb.example.supabase.co"
     process.env.SUPABASE_ANON_KEY = "anon"

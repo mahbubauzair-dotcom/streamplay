@@ -81,7 +81,11 @@ export async function verifyAdmin(
     const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: AUTH_ANON_KEY() as string, Authorization: `Bearer ${token}` },
     })
-    if (res.status === 401) {
+    // Supabase Auth rejects bad tokens with 401 (expired/revoked) or 400/403
+    // (malformed / non-JWT strings) — all of these mean "caller not
+    // authenticated", never "service down". Anything else non-OK is a real
+    // outage and reported honestly as 503.
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
       return { ok: false, status: 401, error: "invalid or expired session", configured: true }
     }
     if (!res.ok) {
