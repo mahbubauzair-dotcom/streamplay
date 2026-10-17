@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PublicShell } from "@/components/public/public-shell";
 import { LiveTvDiscovery } from "@/components/live-tv/live-tv-discovery";
 import { LiveTvHero } from "@/components/live-tv/live-tv-hero";
-import { buildRegistry, findChannelEntry } from "@/lib/seo/registry";
+import { buildRegistry } from "@/lib/seo/registry";
 import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, collectionLd, jsonLdScript } from "@/lib/seo/jsonld";
@@ -33,7 +33,7 @@ export default function LiveTvPage() {
   // without a route is omitted — structured data is never invented.
   const featuredItems = facets.featured
     .map((ch) => {
-      const e = findChannelEntry(String(ch.id));
+      const e = reg.channels.find((x) => x.channelId === ch.id);
       return e ? { name: e.h1, url: e.canonical } : null;
     })
     .filter((x): x is { name: string; url: string } => x !== null);

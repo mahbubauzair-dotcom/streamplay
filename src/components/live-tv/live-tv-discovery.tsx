@@ -152,6 +152,8 @@ export function LiveTvDiscovery({
   const clearAll = () => {
     setCategory(ALL)
     setCountry(ALL)
+    setSearchInput("")
+    setQuery("")
     pushUrl(ALL, ALL)
   }
 
