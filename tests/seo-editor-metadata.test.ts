@@ -398,11 +398,11 @@ describe("admin gate wiring (source-level)", () => {
   ]
 
   for (const ep of endpoints) {
-    test(`${ep} re-checks the admin token in every method`, () => {
+    test(`${ep} verifies the Supabase admin role in every method`, () => {
       const src = read(ep)
-      // count export async function methods vs adminTokenOk guards
+      // count export async function methods vs verifyAdmin authorization gates
       const methods = (src.match(/export async function (GET|POST|PUT|DELETE)/g) ?? []).length
-      const guards = (src.match(/adminTokenOk\(req\)/g) ?? []).length
+      const guards = (src.match(/verifyAdmin\(req/g) ?? []).length
       expect(methods).toBeGreaterThan(0)
       expect(guards).toBeGreaterThanOrEqual(methods)
     })
@@ -413,7 +413,7 @@ describe("admin gate wiring (source-level)", () => {
     expect(src).toContain("export async function GET(req: NextRequest)")
     expect(src).toContain("export async function POST(req: NextRequest)")
     expect(src).toContain("export async function DELETE(req: NextRequest)")
-    expect((src.match(/adminTokenOk\(req\)/g) ?? []).length).toBe(2)
+    expect((src.match(/verifyAdmin\(req, "super_admin"\)/g) ?? []).length).toBe(2)
     // strict filename shape — no arbitrary file serving
     expect(src).toContain("/^google[a-zA-Z0-9_-]+\\.html$/")
   })

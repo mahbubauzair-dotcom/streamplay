@@ -17,7 +17,7 @@
 --
 -- Trust model: RLS enabled everywhere; the anon key lives in
 -- SERVER env vars only and never ships to the browser; every
--- /api/admin/seo/* route re-checks the Bearer ADMIN_TOKEN
+-- /api/admin/seo/* route verifies the caller's Supabase session + admin role
 -- before any table access. To fully lock anon out later, run
 -- supabase/schema-seo-lockdown.sql (see its header first).
 -- ============================================================

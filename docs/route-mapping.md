@@ -32,16 +32,16 @@ canonical URL, and its indexing policy.
 
 | Existing hash route | What it does | New public equivalent | Canonical URL | Indexing |
 |---|---|---|---|---|
-| `#/` (home) | Hero + rails (live + VOD) | SPA homepage (unchanged) | `https://stream.playbeatdigital.store/` | **indexable** (single H1, self-canonical) |
-| `#/movies` | VOD movies catalog (search/genre/language/sort) | `/movies/` server-rendered landing + links into app | `https://stream.playbeatdigital.store/movies/` | **indexable** |
-| `#/movie/:id` | Movie detail view (in-app) | `/movies/:slug/` detail page per eligible movie | `https://stream.playbeatdigital.store/movies/<slug>/` | **indexable** (eligible records only) |
-| `#/series` | VOD series catalog | `/webseries/` landing | `https://stream.playbeatdigital.store/webseries/` | **indexable** |
-| `#/show/:id?play=` | Series detail + episode player (in-app) | `/webseries/:slug/` detail page per eligible series | `https://stream.playbeatdigital.store/webseries/<slug>/` | **indexable** (eligible records only) |
-| `#/browse` | Live-channel discovery (filters, search) | `/browse/` A–Z directory of every eligible verified channel + `/live-tv/` category directory | `https://stream.playbeatdigital.store/browse/`, `/live-tv/` | **indexable** (both) |
-| `#/watch/:id` | Live player (session destination) | `/live-tv/:slug/` channel **profile** page; playback deep-link `/#/watch/:id` preserved | `https://stream.playbeatdigital.store/live-tv/<slug>/` | **profile indexable**; the `#/watch/` session URL is NOT in the sitemap |
-| `#/favorites` | Personalized list (localStorage) | **none — intentionally private** | — | **never indexed, never in sitemap** |
-| `#/admin`, `#/admin/streams` | Operator panel (ADMIN_TOKEN) | none | — | **never indexed** (+ client-side noindex best-effort) |
-| `#/admin/seo` | SEO audit panel (ADMIN_TOKEN) | none | — | **never indexed** (+ client-side noindex best-effort) |
+ | `#/` (home) | Hero + rails (live + VOD) | SPA homepage (unchanged) | `https://stream.playbeatdigital.store/` | **indexable** (single H1, self-canonical) |
+ | `#/movies` | VOD movies catalog (search/genre/language/sort) | `/movies/` server-rendered landing + links into app | `https://stream.playbeatdigital.store/movies/` | **indexable** |
+ | `#/movie/:id` | Movie detail view (in-app) | `/movies/:slug/` detail page per eligible movie | `https://stream.playbeatdigital.store/movies/<slug>/` | **indexable** (eligible records only) |
+ | `#/series` | VOD series catalog | `/webseries/` landing | `https://stream.playbeatdigital.store/webseries/` | **indexable** |
+ | `#/show/:id?play=` | Series detail + episode player (in-app) | `/webseries/:slug/` detail page per eligible series | `https://stream.playbeatdigital.store/webseries/<slug>/` | **indexable** (eligible records only) |
+ | `#/browse` | Live-channel discovery (filters, search) | `/browse/` A–Z directory of every eligible verified channel + `/live-tv/` category directory | `https://stream.playbeatdigital.store/browse/`, `/live-tv/` | **indexable** (both) |
+ | `#/watch/:id` | Live player (session destination) | `/live-tv/:slug/` channel **profile** page; playback deep-link `/#/watch/:id` preserved | `https://stream.playbeatdigital.store/live-tv/<slug>/` | **profile indexable**; the `#/watch/` session URL is NOT in the sitemap |
+ | `#/favorites` | Personalized list (localStorage) | **none — intentionally private** | — | **never indexed, never in sitemap** |
+ | `#/admin`, `#/admin/streams` | Operator panel (Supabase admin role) | none | — | **never indexed** (+ client-side noindex best-effort) |
+ | `#/admin/seo` | SEO audit panel (Supabase admin role) | none | — | **never indexed** (+ client-side noindex best-effort) |
 | `/live-tv/category/<key>/` | — (new) | Category directory pages (≥12 eligible channels) | `https://stream.playbeatdigital.store/live-tv/category/<key>/` | **indexable** |
 
 Notes:

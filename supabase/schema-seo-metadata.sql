@@ -12,7 +12,7 @@
 --
 -- Trust model (identical to schema-seo.sql): RLS enabled; the anon key
 -- lives in SERVER env vars only and never ships to the browser; every
--- /api/admin/seo/* route re-checks the Bearer ADMIN_TOKEN before any
+-- /api/admin/seo/* route verifies the caller's Supabase session + admin role before any
 -- table access. Anonymous visitors can never reach these tables through
 -- the app because no public route calls them without the admin gate.
 --

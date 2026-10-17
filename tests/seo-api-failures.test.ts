@@ -5,7 +5,7 @@
  */
 import { describe, test, expect, afterEach } from "bun:test"
 import { runPageSpeed } from "../src/lib/seo/pagespeed"
-import { adminTokenOk, adminUnauthorized } from "../src/lib/admin-auth"
+import { verifyAdmin } from "../src/lib/admin-auth"
 import { gscConfigured, fetchSnapshot, GSC_SCOPE } from "../src/lib/seo/gsc"
 
 const realFetch = globalThis.fetch
@@ -105,35 +105,119 @@ describe("PageSpeed client — API failure mapping", () => {
   })
 })
 
-// ---------- admin permission gate ----------
+// ---------- admin permission gate (Supabase) ----------
 
-describe("admin permission gate", () => {
-  const prev = process.env.ADMIN_TOKEN
+describe("admin permission gate (Supabase role verification)", () => {
+  const prevUrl = process.env.SUPABASE_URL
+  const prevAnon = process.env.SUPABASE_ANON_KEY
 
-  test("no env token configured => 401 with configured:false (honest state)", async () => {
-    delete process.env.ADMIN_TOKEN
-    const req = { headers: new Headers({ authorization: "Bearer whatever" }) }
-    expect(adminTokenOk(req as never)).toBe(false)
-    const res = adminUnauthorized()
-    expect(res.status).toBe(401)
-    const body = (await res.json()) as { error: string; configured: boolean }
-    expect(body.error).toBe("unauthorized")
-    expect(body.configured).toBe(false)
-  })
-
-  test("configured token: exact Bearer match required", async () => {
-    process.env.ADMIN_TOKEN = "secret-test-token"
-    const ok = { headers: new Headers({ authorization: "Bearer secret-test-token" }) }
-    const wrong = { headers: new Headers({ authorization: "Bearer nope" }) }
-    const badScheme = { headers: new Headers({ authorization: "secret-test-token" }) }
-    expect(adminTokenOk(ok as never)).toBe(true)
-    expect(adminTokenOk(wrong as never)).toBe(false)
-    expect(adminTokenOk(badScheme as never)).toBe(false)
-  })
+  const mkReq = (auth?: string) =>
+    ({ headers: new Headers(auth ? { authorization: auth } : {}) } as never)
 
   afterEach(() => {
-    if (prev === undefined) delete process.env.ADMIN_TOKEN
-    else process.env.ADMIN_TOKEN = prev
+    globalThis.fetch = realFetch
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL
+    else process.env.SUPABASE_URL = prevUrl
+    if (prevAnon === undefined) delete process.env.SUPABASE_ANON_KEY
+    else process.env.SUPABASE_ANON_KEY = prevAnon
+  })
+
+  test("Supabase env unconfigured => 503 with configured:false (honest state)", async () => {
+    delete process.env.SUPABASE_URL
+    const r = await verifyAdmin(mkReq("Bearer whatever"))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.status).toBe(503)
+      expect(r.configured).toBe(false)
+    }
+  })
+
+  test("missing bearer token => 401 without any network call", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    let called = 0
+    globalThis.fetch = (async () => {
+      called += 1
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    const r = await verifyAdmin(mkReq(undefined))
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.status).toBe(401)
+    expect(called).toBe(0)
+  })
+
+  test("invalid/expired JWT => 401 (Supabase Auth rejects)", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    globalThis.fetch = (async (input) => {
+      if (String(input).includes("/auth/v1/user")) {
+        return new Response(JSON.stringify({ message: "invalid claim" }), { status: 401 })
+      }
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    const r = await verifyAdmin(mkReq("Bearer bad-token"))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.status).toBe(401)
+      expect(r.configured).toBe(true)
+    }
+  })
+
+  test("valid session WITHOUT admin_roles row => 403 not an administrator", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    globalThis.fetch = (async (input) => {
+      if (String(input).includes("/auth/v1/user")) {
+        return new Response(JSON.stringify({ id: "u-1", email: "person@example.com" }), { status: 200 })
+      }
+      if (String(input).includes("/rest/v1/admin_roles")) {
+        return new Response(JSON.stringify([]), { status: 200 })
+      }
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    const r = await verifyAdmin(mkReq("Bearer good-token"))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.status).toBe(403)
+      expect(r.error).toBe("not an administrator")
+    }
+  })
+
+  test("valid session WITH admin row => ok; role tier enforced (admin < super_admin)", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    globalThis.fetch = (async (input) => {
+      if (String(input).includes("/auth/v1/user")) {
+        return new Response(JSON.stringify({ id: "u-2", email: "admin@example.com" }), { status: 200 })
+      }
+      if (String(input).includes("/rest/v1/admin_roles")) {
+        return new Response(JSON.stringify([{ role: "admin" }]), { status: 200 })
+      }
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    const asAdmin = await verifyAdmin(mkReq("Bearer good-token"), "admin")
+    expect(asAdmin.ok).toBe(true)
+    if (asAdmin.ok) {
+      expect(asAdmin.identity.role).toBe("admin")
+      expect(asAdmin.identity.email).toBe("admin@example.com")
+    }
+    const asSuper = await verifyAdmin(mkReq("Bearer good-token"), "super_admin")
+    expect(asSuper.ok).toBe(false)
+    if (!asSuper.ok) expect(asSuper.status).toBe(403)
+  })
+
+  test("role lookup failure (table missing) never grants admin", async () => {
+    process.env.SUPABASE_URL = "https://sb.example.supabase.co"
+    process.env.SUPABASE_ANON_KEY = "anon"
+    globalThis.fetch = (async (input) => {
+      if (String(input).includes("/auth/v1/user")) {
+        return new Response(JSON.stringify({ id: "u-3", email: "x@example.com" }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ message: "relation does not exist" }), { status: 404 })
+    }) as typeof fetch
+    const r = await verifyAdmin(mkReq("Bearer good-token"))
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.status).toBe(403)
   })
 })
 

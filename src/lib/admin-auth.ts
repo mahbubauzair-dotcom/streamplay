@@ -3,10 +3,11 @@ import { NextRequest, NextResponse } from "next/server"
 /**
  * StreamPlay admin authorization — Supabase Auth + server-side role lookup.
  *
- * The retired custom ADMIN_TOKEN bearer system is fully removed. Every admin
- * API call must now carry the caller's Supabase access token (Authorization:
- * Bearer <access_token>). Verification happens HERE, on the server, in three
- * steps that cannot be satisfied by client-side state:
+ * The retired custom bearer-token system (shared secret in an env var) is
+ * fully removed. Every admin API call must now carry the caller's Supabase
+ * access token (Authorization: Bearer <access_token>). Verification happens
+ * HERE, on the server, in three steps that cannot be satisfied by
+ * client-side state:
  *
  *   1. IDENTITY — the JWT is validated by Supabase Auth itself
  *      (GET {SUPABASE_URL}/auth/v1/user). An invalid/expired token fails.
@@ -27,10 +28,7 @@ import { NextRequest, NextResponse } from "next/server"
  * self-scans (SSRF protection), independent of how admins authenticate.
  */
 
-const SUPABASE_URL = process.env.SUPABASE_URL
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-const AUTH_ANON_KEY = process.env.AUTH_ANON_KEY ?? SUPABASE_ANON_KEY
+const AUTH_ANON_KEY = () => process.env.AUTH_ANON_KEY ?? process.env.SUPABASE_ANON_KEY
 
 export type AdminRole = "admin" | "super_admin"
 
@@ -47,7 +45,7 @@ export type AdminAuthz =
   | { ok: false; status: 401 | 403 | 503; error: string; configured: boolean }
 
 function configured(): boolean {
-  return Boolean(SUPABASE_URL && AUTH_ANON_KEY)
+  return Boolean(process.env.SUPABASE_URL && AUTH_ANON_KEY())
 }
 
 /** Error response for a failed authorization result (401 / 403 / 503). */
@@ -80,8 +78,8 @@ export async function verifyAdmin(
   let userId: string
   let email: string | null
   try {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-      headers: { apikey: AUTH_ANON_KEY as string, Authorization: `Bearer ${token}` },
+    const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: AUTH_ANON_KEY() as string, Authorization: `Bearer ${token}` },
     })
     if (res.status === 401) {
       return { ok: false, status: 401, error: "invalid or expired session", configured: true }
@@ -114,14 +112,13 @@ export async function verifyAdmin(
 }
 
 async function lookupRole(userId: string, userJwt: string): Promise<AdminRole | null> {
-  const key = SUPABASE_SERVICE_ROLE_KEY || AUTH_ANON_KEY
-  const authHeader = SUPABASE_SERVICE_ROLE_KEY
-    ? `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
-    : `Bearer ${userJwt}` // RLS "read your own row" — cannot return another user's row
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const key = (serviceKey || AUTH_ANON_KEY()) as string
+  const authHeader = serviceKey ? `Bearer ${serviceKey}` : `Bearer ${userJwt}` // RLS "read your own row" — cannot return another user's row
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/admin_roles?select=role&user_id=eq.${encodeURIComponent(userId)}`,
-      { headers: { apikey: key as string, Authorization: authHeader } }
+      `${process.env.SUPABASE_URL}/rest/v1/admin_roles?select=role&user_id=eq.${encodeURIComponent(userId)}`,
+      { headers: { apikey: key, Authorization: authHeader } }
     )
     if (!res.ok) return null
     const rows = (await res.json()) as { role: AdminRole }[]

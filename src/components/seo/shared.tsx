@@ -8,6 +8,7 @@
 
 import { useState } from "react"
 import { cn } from "@/lib/utils"
+import { adminFetch } from "@/lib/auth/admin-client"
 
 export type Severity = "high" | "medium" | "low"
 
@@ -213,7 +214,7 @@ export function StatCard({
   )
 }
 
-export function IssueRow({ issue, token }: { issue: Issue; token?: string }) {
+export function IssueRow({ issue }: { issue: Issue }) {
   const [open, setOpen] = useState(false)
   const [history, setHistory] = useState<
     | { available: boolean; firstSeen: string | null; lastSeen: string | null; timesSeen: number; detailChanged: boolean }
@@ -225,13 +226,12 @@ export function IssueRow({ issue, token }: { issue: Issue; token?: string }) {
   const toggle = () => {
     const next = !open
     setOpen(next)
-    if (next && token && !history) {
+    if (next && !history) {
       // real first/last seen from stored scans; failure → stay silent (no fake history)
       void (async () => {
         try {
-          const res = await fetch(
-            `/api/admin/seo/issue-history?check=${encodeURIComponent(issue.check)}&url=${encodeURIComponent(issue.url)}`,
-            { headers: { Authorization: `Bearer ${token}` } }
+          const res = await adminFetch(
+            `/api/admin/seo/issue-history?check=${encodeURIComponent(issue.check)}&url=${encodeURIComponent(issue.url)}`
           )
           if (res.ok) setHistory(await res.json())
         } catch {
@@ -276,7 +276,7 @@ export function IssueRow({ issue, token }: { issue: Issue; token?: string }) {
               ? ` · first seen ${fmtTime(history.firstSeen)}${history.lastSeen && history.lastSeen !== history.firstSeen ? ` · last seen ${fmtTime(history.lastSeen)}` : ""} · seen in ${history.timesSeen} scan(s)${history.detailChanged ? " · evidence changed since first seen" : ""}`
               : ""}
           </p>
-          {!history && token && <p className="text-white/25">Scan history lookup unavailable — first/last seen not shown.</p>}
+          {!history && <p className="text-white/25">Scan history lookup unavailable — first/last seen not shown.</p>}
         </div>
       )}
     </div>

@@ -14,7 +14,8 @@
  *  6. Canonical + H1 fixes (Fix 1 / Fix 2) pinned at source level.
  *  7. JSON-LD safety — script content can never break out; no invented
  *     ratings/dates.
- *  8. Admin gate semantics unchanged (Bearer ADMIN_TOKEN exact match).
+ *  8. Admin gate migration — Supabase role verification wired; zero
+ *     ADMIN_TOKEN fallback remains anywhere in the app source.
  *
  * Run: bun test  (data/zeo/zeo.db is materialized by scripts/ensure-zeodb.mjs
  * during build; run `node scripts/ensure-zeodb.mjs` first if missing).
@@ -37,7 +38,6 @@ import { auditMetadata } from "../src/lib/seo/metadata-audit"
 import { jsonLdScript, movieLd, tvSeriesLd } from "../src/lib/seo/jsonld"
 import { slugify, siteUrl, absoluteUrl } from "../src/lib/seo/site"
 import sitemap from "../src/app/sitemap"
-import { adminTokenOk } from "../src/lib/admin-auth"
 
 const ROOT = path.join(import.meta.dir, "..")
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
@@ -454,26 +454,30 @@ describe("site URL helpers", () => {
   })
 })
 
-describe("admin gate (auth regression)", () => {
-  const original = process.env.ADMIN_TOKEN
-
-  afterAll(() => {
-    if (original === undefined) delete process.env.ADMIN_TOKEN
-    else process.env.ADMIN_TOKEN = original
+describe("admin gate (Supabase migration regression)", () => {
+  test("admin-auth.ts no longer contains any token-comparison logic", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../src/lib/admin-auth.ts"), "utf8")
+    expect(src).not.toMatch(/ADMIN_TOKEN/)
+    expect(src).not.toContain("adminTokenOk")
+    expect(src).toContain("export async function verifyAdmin")
+    expect(src).toContain("admin_roles")
   })
 
-  test("exact Bearer match required; wrong/missing header rejected", () => {
-    process.env.ADMIN_TOKEN = "testtoken123"
-    const mk = (h?: string) =>
-      adminTokenOk({ headers: new Headers(h ? { authorization: h } : {}) } as unknown as Parameters<typeof adminTokenOk>[0])
-    expect(mk("Bearer testtoken123")).toBe(true)
-    expect(mk("Bearer wrong")).toBe(false)
-    expect(mk("bearer testtoken123")).toBe(false) // case-sensitive scheme
-    expect(mk(undefined)).toBe(false)
-  })
+  const adminRoutes = [
+    "src/app/api/admin/streams/route.ts",
+    "src/app/api/admin/iptv/route.ts",
+    "src/app/api/admin/session/route.ts",
+    "src/app/api/admin/seo/scan/route.ts",
+    "src/app/api/admin/seo/scans/route.ts",
+    "src/app/api/admin/seo/metadata/route.ts",
+  ]
 
-  test("unconfigured token never authenticates", () => {
-    delete process.env.ADMIN_TOKEN
-    expect(adminTokenOk({ headers: new Headers({ authorization: "Bearer anything" }) } as unknown as Parameters<typeof adminTokenOk>[0])).toBe(false)
-  })
+  for (const r of adminRoutes) {
+    test(`${r} is gated by Supabase verifyAdmin (no token fallback)`, () => {
+      const src = fs.readFileSync(path.join(__dirname, "../", r), "utf8")
+      expect(src).toContain("verifyAdmin")
+      expect(src).not.toMatch(/ADMIN_TOKEN/)
+      expect(src).not.toContain("adminTokenOk")
+    })
+  }
 })

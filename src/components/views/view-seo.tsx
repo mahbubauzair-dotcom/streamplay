@@ -42,12 +42,10 @@ import { Card, CardTitle, IssueRow, Note, StatCard, fmtTime, type Issue, type Se
 import { computeSiteScore, type PageStatus } from "@/lib/seo/score"
 import { MetadataPanel } from "@/components/seo/metadata-panel"
 import { GscPanel } from "@/components/seo/gsc-panel"
-import { OverviewPanel } from "@/components/seo/overview-panel"
-import { SettingsPanel } from "@/components/seo/settings-panel"
 import { AdminLogin } from "@/components/admin/admin-login"
 import { useAdminSession, adminFetch, type AdminRole } from "@/lib/auth/admin-client"
 
-export type TabKey = "overview" | "audit" | "metadata" | "gsc" | "settings"
+export type TabKey = "audit" | "metadata" | "gsc"
 
 // ---------- types mirroring the API ----------
 
@@ -196,7 +194,7 @@ export function comparableDelta(now: Scan, prev?: Scan): string | undefined {
 export function ViewSeo() {
   const session = useAdminSession()
   const role: AdminRole | null = session.role
-  const [tab, setTab] = useState<TabKey>("overview")
+  const [tab, setTab] = useState<TabKey>("audit")
 
   const [scanning, setScanning] = useState(false)
   const [lastScan, setLastScan] = useState<QuickScanResponse | null>(null)
@@ -231,27 +229,6 @@ export function ViewSeo() {
   const issuesRef = useRef<HTMLDivElement>(null)
   const stopRef = useRef(false)
 
-  const authEffectRan = useRef(false)
-  useEffect(() => {
-    if (session.state !== "ready" || authEffectRan.current) return
-    authEffectRan.current = true
-    queueMicrotask(() => {
-      void loadHistory()
-      // manual override count from real rows (spec Part 2 summary cards)
-      void (async () => {
-        try {
-          const res = await adminFetch("/api/admin/seo/metadata?page=1&pageSize=10")
-          if (!res.ok) return
-          const d = (await res.json()) as { summary?: { bySource?: Record<string, number> } }
-          const bs = d.summary?.bySource ?? {}
-          setOverridesCount((bs["manual"] ?? 0) + (bs["partial-override"] ?? 0))
-        } catch {
-          /* count stays unknown — card shows — */
-        }
-      })()
-    })
-  }, [session.state, loadHistory])
-
   // handle OAuth return: #/admin/seo?gsc=ok|error&reason=...
   useEffect(() => {
     const h = window.location.hash
@@ -285,10 +262,30 @@ export function ViewSeo() {
         toast.error("Could not load scan history")
       }
     },
-    // handle401/session.refresh identity is stable enough for history loads
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // handle401 closes over session.refresh (stable); history loads are read-only
     []
   )
+
+  const authEffectRan = useRef(false)
+  useEffect(() => {
+    if (session.state !== "ready" || authEffectRan.current) return
+    authEffectRan.current = true
+    queueMicrotask(() => {
+      void loadHistory()
+      // manual override count from real rows (spec Part 2 summary cards)
+      void (async () => {
+        try {
+          const res = await adminFetch("/api/admin/seo/metadata?page=1&pageSize=10")
+          if (!res.ok) return
+          const d = (await res.json()) as { summary?: { bySource?: Record<string, number> } }
+          const bs = d.summary?.bySource ?? {}
+          setOverridesCount((bs["manual"] ?? 0) + (bs["partial-override"] ?? 0))
+        } catch {
+          /* count stays unknown — card shows — */
+        }
+      })()
+    })
+  }, [session.state, loadHistory])
 
   // ---------- quick audit ----------
   const runAudit = async () => {
@@ -319,7 +316,7 @@ export function ViewSeo() {
         `Scan complete — ${data.result.pages.length} URL(s), ${data.result.issues.length} issue(s)` +
           (data.result.truncated ? " (truncated at page limit)" : "")
       )
-      if (data.persisted) void loadHistory(token)
+      if (data.persisted) void loadHistory()
     } catch {
       toast.error("Scan request failed")
     } finally {
@@ -399,7 +396,7 @@ export function ViewSeo() {
       }
       setBatchPersisted(persistedAll)
       if (!persistedAll && storeNote) toast.error("Batch not persisted — " + storeNote)
-      if (persistedAll) void loadHistory(token)
+      if (persistedAll) void loadHistory()
     } catch {
       toast.error("Batch scan request failed — progress up to the last saved batch is kept; resume anytime")
     } finally {
@@ -457,7 +454,7 @@ export function ViewSeo() {
   }
 
   const refreshData = async () => {
-    await loadHistory(token)
+    await loadHistory()
     toast.success("Data refreshed from sources")
   }
 
@@ -619,11 +616,9 @@ export function ViewSeo() {
       <div className="mb-5 flex gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1">
         {(
           [
-            ["overview", "Overview"],
             ["audit", "Audit"],
             ["metadata", "Metadata"],
             ["gsc", "Search Console"],
-            ["settings", "Settings"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -1007,7 +1002,7 @@ export function ViewSeo() {
                                 <div className="mt-2 space-y-2">
                                   <p className="text-[11px] font-semibold text-white/70">Issues on this page ({iss.length}):</p>
                                   {iss.map((i, idx) => (
-                                    <IssueRow key={`${p.url}-${idx}`} issue={i} token={token} />
+                                    <IssueRow key={`${p.url}-${idx}`} issue={i} />
                                   ))}
                                 </div>
                               )}

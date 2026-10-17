@@ -47,9 +47,9 @@ export function useAdminSession(): AdminSession {
 
     const verify = async () => {
       try {
-        const { data } = await sb.auth.getSession()
+        const { data: sessionData } = await sb.auth.getSession()
         if (!alive) return
-        const token = data.session?.access_token
+        const token = sessionData.session?.access_token
         if (!token) {
           setState("signed-out")
           setRole(null)
@@ -74,9 +74,9 @@ export function useAdminSession(): AdminSession {
           setRole(null)
           return
         }
-        const data = (await res.json()) as { role: AdminRole; email: string | null }
-        setRole(data.role)
-        setEmail(data.email)
+        const session = (await res.json()) as { role: AdminRole; email: string | null }
+        setRole(session.role)
+        setEmail(session.email)
         setState("ready")
       } catch {
         if (alive) setState("signed-out")

@@ -83,11 +83,19 @@ export function ViewAdmin() {
       }
       toast.success(action === "unlist" ? "Channel unlisted" : "Channel restored")
       setItems((prev) =>
-        (prev ?? []).map((c) =>
-          c.id === channelId
-            ? { ...c, flag: { ...(c.flag ?? { ok: !c.flag?.ok, checkedAt: new Date().toISOString() }), active: action === "restore" } }
-            : c
-        )
+        (prev ?? []).map((c) => {
+          if (c.id !== channelId) return c
+          const prevFlag = c.flag
+          return {
+            ...c,
+            flag: {
+              ok: prevFlag ? !prevFlag.ok : true,
+              active: action === "restore",
+              checkedAt: new Date().toISOString(),
+              reason: action === "restore" ? undefined : prevFlag?.reason,
+            },
+          }
+        })
       )
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Action failed")

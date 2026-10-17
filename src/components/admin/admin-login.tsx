@@ -113,7 +113,7 @@ export function AdminLogin({ state, email, onSignedIn, onSignOut }: AdminLoginPr
           (<code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">SUPABASE_URL</code> /{" "}
           <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">SUPABASE_ANON_KEY</code> server
           variables, or a reachable auth service). Configure them and reload this page. See{" "}
-          <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">supabase/schema-admin-roles.sql</code>{" "}
+          <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">supabase/sql/setup_admin.sql</code>{" "}
           for the full setup.
         </p>
       </Gate>

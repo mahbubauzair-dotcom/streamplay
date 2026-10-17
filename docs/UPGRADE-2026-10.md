@@ -42,7 +42,7 @@ shows its email fallback; admin unlist returns 503. Nothing breaks.
 
 | Var | Effect when set | Effect when unset |
 |---|---|---|
-| `ADMIN_TOKEN` | `#/admin/streams` + admin API active | panel shows "not configured" |
+| `SUPABASE_URL` + `SUPABASE_ANON_KEY` + `admin_roles` row | `#/admin/streams` + admin API active | login page shows setup hint |
 | `CRON_SECRET` | `/api/cron/health` requires `Authorization: Bearer <secret>`; Vercel Cron sends it automatically | endpoint stays open (probe-only, rate-bounded) |
 
 ### 3. Cron schedule
