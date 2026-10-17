@@ -31,6 +31,10 @@ export interface HeroSlide {
   thumb: string
   /** portrait artwork: hero image occupies 57% width, softened */
   portrait?: boolean
+  /** optional per-slide object-position overrides. Values MUST be literal Tailwind
+   *  classes (v4 scanner generates them from this file), e.g. "object-[62%_35%]".
+   *  When omitted, the shared defaults in components/home/hero.tsx apply. */
+  heroPos?: { desktop: string; mobile: string }
   short: string
   cta: {
     label: string
@@ -157,9 +161,13 @@ export const HERO_SLIDES: HeroSlide[] = [
     language: "English",
     description:
       "Breaking news and live coverage from around the world, streaming 24/7 from the open channel directory.",
-    hero: "/hero/live-tv.jpg",
-    thumb: "/hero/live-tv-t.jpg",
+    // Owner-supplied cinematic live-news art (scripts/optimize_hero7_asset.py):
+    // press-conference scene kept right-of-frame over the navy left gradient;
+    // positions tuned so the interviewee stays framed at every breakpoint.
+    hero: "/hero/live-news.jpg",
+    thumb: "/hero/live-news-t.jpg",
     portrait: false,
+    heroPos: { desktop: "object-[62%_35%]", mobile: "object-[66%_20%]" },
     short: "CNN",
     // Probe-verified live channel: source 1 returns a valid HLS master with
     // browser-playable H.264 (avc1). Bloomberg 2160p is HEVC (no Chrome playback)
