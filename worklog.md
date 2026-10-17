@@ -356,3 +356,31 @@ Stage Summary:
 - All 13 spec sections implemented or honestly degraded; branch feat/seo-end-to-end @ 35a1ebe
 - Owner actions remaining: run schema-seo-editor-extras.sql (enables twitter+versions), optionally SUPABASE_SERVICE_ROLE_KEY + schema-seo-lockdown.sql (spec 12 lockdown), GSC connect after OAuth consent
 - Production NOT touched by me (owner dashboard deploys only)
+
+---
+Task ID: 28
+Agent: main (Super Z)
+Task: Bootstrap 5.3 admin dashboard integration + Supabase admin auth migration (owner: "integrate the final Bootstrap 5.3 admin dashboard", "do not push until I review and approve")
+
+Work Log:
+- Sandbox-rebuild recovery: node_modules restored (bun install), data/zeo/zeo.db restored via ensure-zeodb.mjs, public Supabase URL/anon key re-extracted from prod bundle into gitignored .env.local (full 208-char key verified against live auth endpoint)
+- Merged feat/seo-end-to-end @ 35a1ebe (SEO gap-closure: score model, issue-history, metadata-versions, twitter/versions, lockdown SQL) into main; conflict resolution took the tested branch versions (verified nothing post-b5d588e touched them); amended merge commit clean of markers; baseline 175/175
+- AUTH MIGRATION (ADMIN_TOKEN removed everywhere, no backdoor):
+  - src/lib/admin-auth.ts rewritten: requireAdmin / requireSuperAdmin / verifyAdminAccessToken (injectable fetch), bearerTokenFrom, adminConfigured, honest 401/403/503 helpers; selfOrigin kept; Supabase /auth/v1/user verification + admin_roles lookup (service key preferred, caller-token self-read fallback), role must be admin|super_admin, nothing cached, revocation instant
+  - 16 admin API routes converted (iptv, streams + 14 seo/*); gsc POST/PUT/DELETE + google-verify POST/DELETE gated to super_admin (Google connection management); whoami route added
+  - Client: use-admin-session.ts (session restore, onAuthStateChange, signInWithPassword wrapper, authHeaders) + AdminLoginCard (show/hide, loading, friendly errors, honest not-configured/denied states); view-seo/view-admin/view-iptv converted to session auth; stale TOKEN_KEY/sessionStorage removed
+  - Tests: new tests/admin-auth.test.ts (14 network-free gate cases incl. fail-open guards); legacy token tests rewritten as regression guards (ADMIN_TOKEN must never authenticate); 192/192 pass
+- BOOTSTRAP ADMIN DASHBOARD (per owner's uploaded package + previews):
+  - bootstrap@5.3.3 + bootstrap-icons@1.11.3 added; vendored streamplay-theme.css AUTO-SCOPED to .sp-admin via scripts/scope-admin-css.mjs (:root/body/.card etc. cannot leak to public pages)
+  - /admin route segment: layout (noindex metadata, scoped CSS), AdminRoot shell (sidebar + offcanvas + topbar search + account menu, React-driven, no Bootstrap JS), pages: Dashboard Overview (/admin), SEO Center (/admin/seo), Live TV Channels (/admin/streams), IPTV Lines (/admin/iptv), Settings (/admin/settings, super_admin), Admins & Access (/admin/users)
+  - REAL data only: new /api/admin/overview (zeo catalog counts, live channels, IPTV config, persisted audits via seo store, documented site score from seo_pages+seo_issues, audit history chart, real top issues, honest unavailable states); no sample numbers anywhere
+  - Google credentials: /api/admin/seo/google-credentials (super_admin; GET masked status, POST service-key-only storage to seo_settings, DELETE); gsc.ts reads env first then stored creds (oauthCredentials/async buildAuthUrl); pagespeed route falls back to stored key; UI fields empty by default, secrets never returned to browser
+  - /api/admin/users (super_admin roster via service key; honest 503 without it)
+  - Legacy SPA admin routes redirect to the new pages; admin cross-links use full navigation
+- supabase/sql/setup_admin.sql restored to the repo (owner already executed it on prod Supabase; admin_roles + self-read RLS live)
+- Verification: bun test 192/192; tsc clean on src/ (pre-existing skills/ + legacy notes only); production build OK (all /admin/* + /api/admin/* routes present); live smoke on :3100 — / 200, /admin+seo+streams 200 with sp-admin scope, whoami unauth 401 configured:true, garbage-bearer 401 (real Supabase verify), public pages (movies/webseries/live-tv/browse/favorites/sitemap) all 200
+- NOT DONE (owner gate): no push, no deploy — awaiting owner review per instruction
+
+Stage Summary:
+- Local main carries the complete integrated dashboard + Supabase auth migration; production untouched
+- Owner actions before/after deploy: create super-admin user (Dashboard → Auth → Users) + insert UUID via setup_admin.sql recipe; sign in at /admin; optional SUPABASE_SERVICE_ROLE_KEY enables credential storage UI + roster + lockdown SQL; retire ADMIN_TOKEN env var

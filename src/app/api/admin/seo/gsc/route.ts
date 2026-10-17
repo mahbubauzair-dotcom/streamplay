@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
   gscConfigured,
-  oauthConfigured,
+  oauthReady,
   serviceAccount,
   buildAuthUrl,
   getAccessToken,
@@ -68,13 +68,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const gate = await requireSuperAdmin(req)
   if (!gate.ok) return gate.response
-  if (!oauthConfigured()) {
-    const sa = serviceAccount()
+  const sa = serviceAccount()
+  if (!(await oauthReady())) {
     return NextResponse.json(
       {
         error: sa
           ? "Service-account mode is active — OAuth consent flow is unavailable (and unnecessary). If the panel shows an error, add the service-account email as an Owner on the Search Console property."
-          : "Google OAuth env vars not configured",
+          : "Google OAuth credentials not configured (env vars or super-admin settings)",
         configured: false,
       },
       { status: 503 }
@@ -91,7 +91,13 @@ export async function POST(req: NextRequest) {
   }
 
   const state = crypto.randomUUID()
-  const authUrl = buildAuthUrl(oauthRedirectUri(req), state, fullAccess)
+  const authUrl = await buildAuthUrl(oauthRedirectUri(req), state, fullAccess)
+  if (!authUrl) {
+    return NextResponse.json(
+      { error: "Google OAuth credentials not configured", configured: false },
+      { status: 503 }
+    )
+  }
   const res = NextResponse.json({ authUrl, fullAccess })
   res.cookies.set("sp-seo-oauth-state", state, {
     httpOnly: true,

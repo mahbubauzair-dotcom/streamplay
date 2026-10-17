@@ -37,7 +37,7 @@ import { auditMetadata } from "../src/lib/seo/metadata-audit"
 import { jsonLdScript, movieLd, tvSeriesLd } from "../src/lib/seo/jsonld"
 import { slugify, siteUrl, absoluteUrl } from "../src/lib/seo/site"
 import sitemap from "../src/app/sitemap"
-import { adminTokenOk } from "../src/lib/admin-auth"
+import { bearerTokenFrom } from "../src/lib/admin-auth"
 
 const ROOT = path.join(import.meta.dir, "..")
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
@@ -117,7 +117,6 @@ describe("SPA shell regression (source-level wiring)", () => {
     for (const view of [
       "ViewHome", "ViewBrowse", "ViewWatch", "ViewFavorites",
       "ViewMovies", "ViewSeries", "ViewMovie", "ViewShow",
-      "ViewAdmin", "ViewSeo",
     ]) {
       expect(src).toContain(view)
     }
@@ -125,14 +124,41 @@ describe("SPA shell regression (source-level wiring)", () => {
     for (const cond of [
       'route.name === "home"', 'route.name === "browse"', 'route.name === "watch"',
       'route.name === "favorites"', 'route.name === "movies"', 'route.name === "series"',
-      'route.name === "movie"', 'route.name === "show"', 'route.name === "admin"', 'route.name === "seo"',
+      'route.name === "movie"', 'route.name === "show"',
     ]) {
       expect(src).toContain(cond)
     }
   })
 
-  test("admin views get noindex (best-effort, client-side)", () => {
-    expect(shell()).toContain("noindex, nofollow")
+  test("admin views moved to the Bootstrap dashboard and hand off from the SPA", () => {
+    // SPA shell no longer renders admin views; it redirects legacy routes
+    const src = shell()
+    expect(src).not.toContain('<ViewAdmin')
+    expect(src).not.toContain('<ViewSeo')
+    expect(src).not.toContain('<ViewIptv')
+    expect(src).toContain('window.location.replace(target)')
+    // ...and the /admin route segment mounts them behind the session gate
+    const layout = read("src/app/admin/layout.tsx")
+    expect(layout).toContain("AdminRoot")
+    for (const page of [
+      "src/app/admin/seo/page.tsx",
+      "src/app/admin/streams/page.tsx",
+      "src/app/admin/iptv/page.tsx",
+      "src/app/admin/page.tsx",
+    ]) {
+      const p = read(page)
+      expect(p).toContain("robots: { index: false, follow: false }")
+    }
+    expect(read("src/app/admin/seo/page.tsx")).toContain("<ViewSeo />")
+    expect(read("src/app/admin/streams/page.tsx")).toContain("<ViewAdmin />")
+    expect(read("src/app/admin/iptv/page.tsx")).toContain("<ViewIptv />")
+  })
+
+  test("admin area is noindex server-side (layout metadata)", () => {
+    const layout = read("src/app/admin/layout.tsx")
+    expect(layout).toContain("robots: { index: false, follow: false")
+    // the deep-link metadata still noindexes any admin path that reaches the shell
+    expect(read("src/lib/seo/shell-metadata.ts")).toContain("noindex")
   })
 
   test("deep-link catch-all only boots whitelisted app paths + route-aware noindex", () => {
@@ -454,26 +480,37 @@ describe("site URL helpers", () => {
   })
 })
 
-describe("admin gate (auth regression)", () => {
-  const original = process.env.ADMIN_TOKEN
-
-  afterAll(() => {
-    if (original === undefined) delete process.env.ADMIN_TOKEN
-    else process.env.ADMIN_TOKEN = original
-  })
-
-  test("exact Bearer match required; wrong/missing header rejected", () => {
-    process.env.ADMIN_TOKEN = "testtoken123"
+describe("admin gate (Supabase session auth)", () => {
+  test("Bearer extraction: valid scheme accepted, everything else rejected", () => {
     const mk = (h?: string) =>
-      adminTokenOk({ headers: new Headers(h ? { authorization: h } : {}) } as unknown as Parameters<typeof adminTokenOk>[0])
-    expect(mk("Bearer testtoken123")).toBe(true)
-    expect(mk("Bearer wrong")).toBe(false)
-    expect(mk("bearer testtoken123")).toBe(false) // case-sensitive scheme
-    expect(mk(undefined)).toBe(false)
+      bearerTokenFrom({ headers: new Headers(h ? { authorization: h } : {}) } as never)
+    expect(mk("Bearer testtoken123")).toBe("testtoken123")
+    expect(mk("bearer testtoken123")).toBe("testtoken123") // case-insensitive scheme
+    expect(mk("Bearer wrong")).toBe("wrong")
+    expect(mk("Basic dXNlcjpwYXNz")).toBe(null) // non-Bearer scheme never accepted
+    expect(mk(undefined)).toBe(null)
   })
 
-  test("unconfigured token never authenticates", () => {
-    delete process.env.ADMIN_TOKEN
-    expect(adminTokenOk({ headers: new Headers({ authorization: "Bearer anything" }) } as unknown as Parameters<typeof adminTokenOk>[0])).toBe(false)
+  test("no static shared token exists — ADMIN_TOKEN must never authenticate", async () => {
+    // Regression guard for the retired ADMIN_TOKEN system: the gate has no
+    // static-token path at all; verifyAdminAccessToken (network-injected in
+    // tests/admin-auth.test.ts) is the ONLY way in.
+    process.env.ADMIN_TOKEN = "testtoken123"
+    try {
+      const mod = await import("../src/lib/admin-auth")
+      expect(typeof (mod as Record<string, unknown>).adminTokenOk).toBe("undefined")
+      // with a token but auth backend unconfigured → null (never fail-open)
+      const saved = [process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY]
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL
+      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+      try {
+        expect(await mod.verifyAdminAccessToken("testtoken123")).toBe(null)
+      } finally {
+        if (saved[0] !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = saved[0]
+        if (saved[1] !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = saved[1]
+      }
+    } finally {
+      delete process.env.ADMIN_TOKEN
+    }
   })
 })

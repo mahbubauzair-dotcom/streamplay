@@ -1,12 +1,13 @@
 "use client"
 
 /**
- * Admin streams panel (#/admin/streams) — one-click unlist/restore for
- * takedown handling. Token-gated: the operator pastes the ADMIN_TOKEN once
- * (kept in sessionStorage); every API call re-checks it server-side, so the
- * panel is only ever a convenience view — enforcement is entirely in the API.
+ * Admin streams panel (/admin/streams) — one-click unlist/restore for
+ * takedown handling. Session-gated: the operator signs in with their
+ * Supabase admin account; every API call re-verifies the access token
+ * server-side against admin_roles, so the panel is only ever a convenience
+ * view — enforcement is entirely in the API.
  *
- * If ADMIN_TOKEN is not configured server-side the panel honestly says so
+ * If Supabase auth is not configured server-side the panel honestly says so
  * instead of pretending.
  */
 import { useCallback, useEffect, useState } from "react"
@@ -16,49 +17,32 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ChannelCard } from "@/components/tv/channel-card"
 import { navigate } from "@/lib/router"
+import { useAdminSession } from "@/lib/auth/use-admin-session"
+import { AdminLoginCard } from "@/components/auth/admin-login"
 import type { ChannelListItem } from "@/lib/types"
-
-const TOKEN_KEY = "streamplay:admin-token"
 
 interface AdminItem extends ChannelListItem {
   flag?: { ok: boolean; active: boolean; reason?: string; checkedAt: string }
 }
 
 export function ViewAdmin() {
-  const [token, setToken] = useState("")
-  const [authed, setAuthed] = useState<boolean | null>(null)
+  const session = useAdminSession()
   const [q, setQ] = useState("")
   const [items, setItems] = useState<AdminItem[] | null>(null)
   const [total, setTotal] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
-  const [notConfigured, setNotConfigured] = useState(false)
-
-  useEffect(() => {
-    const saved = sessionStorage.getItem(TOKEN_KEY)
-    if (saved) {
-      setToken(saved)
-      setAuthed(true)
-    }
-  }, [])
 
   const search = useCallback(
-    async (query: string, t: string) => {
-      if (!t) return
+    async (query: string) => {
+      if (session.phase !== "signed-in" || session.denied) return
       setItems(null)
       try {
         const res = await fetch(`/api/admin/streams?q=${encodeURIComponent(query)}&limit=40`, {
-          headers: { Authorization: `Bearer ${t}` },
+          headers: session.authHeaders(),
         })
         if (res.status === 401) {
-          const data = (await res.json().catch(() => ({}))) as { configured?: boolean }
-          if (data.configured === false) {
-            setNotConfigured(true)
-            setAuthed(false)
-            return
-          }
-          sessionStorage.removeItem(TOKEN_KEY)
-          setAuthed(false)
-          toast.error("Invalid admin token")
+          toast.error("Admin session expired — please sign in again")
+          void session.signOut()
           return
         }
         if (!res.ok) throw new Error(`admin ${res.status}`)
@@ -69,28 +53,25 @@ export function ViewAdmin() {
         }
         setItems(data.items.map((c) => ({ ...c, flag: data.flags[c.id] })))
         setTotal(data.total)
-        setNotConfigured(false)
-        setAuthed(true)
-        sessionStorage.setItem(TOKEN_KEY, t)
       } catch {
         toast.error("Admin API unavailable")
         setItems([])
       }
     },
-    []
+    [session]
   )
 
-  // initial load once a token exists
+  // initial load once the session is ready
   useEffect(() => {
-    if (authed && token && items === null) void search(q, token)
-  }, [authed, token])
+    if (session.phase === "signed-in" && !session.denied && items === null) void search(q)
+  }, [session.phase, session.denied, items === null, search, q])
 
   const act = async (channelId: string, action: "unlist" | "restore") => {
     setBusy(channelId)
     try {
       const res = await fetch("/api/admin/streams", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { ...session.authHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ channelId, action }),
       })
       if (!res.ok) {
@@ -98,13 +79,14 @@ export function ViewAdmin() {
         throw new Error(data.error ?? `${res.status}`)
       }
       toast.success(action === "unlist" ? "Channel unlisted" : "Channel restored")
-      setItems((prev) =>
-        prev?.map((c) =>
-          c.id === channelId
-            ? { ...c, flag: { ...(c.flag ?? { ok: !c.flag?.ok, checkedAt: new Date().toISOString() }), active: action === "restore" } }
-            : c
-        )
-      )
+      setItems((prev) => {
+        if (!prev) return prev
+        return prev.map((c) => {
+          if (c.id !== channelId) return c
+          const flag = c.flag ?? { ok: true, active: true, checkedAt: new Date().toISOString() }
+          return { ...c, flag: { ...flag, active: action === "restore" } }
+        })
+      })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Action failed")
     } finally {
@@ -112,49 +94,19 @@ export function ViewAdmin() {
     }
   }
 
-  // ---- login gate ----
-  if (!authed) {
+  // ---- login gate (Supabase email + password) ----
+  if (session.phase !== "signed-in" || session.denied) {
     return (
-      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-5 pb-10 pt-24">
-        <div className="rounded-2xl glass p-6">
-          <div className="mb-4 flex items-center gap-2 text-white">
-            <ShieldCheck className="h-5 w-5 text-emerald-400" />
-            <h1 className="text-lg font-bold">Stream operator panel</h1>
-          </div>
-          {notConfigured ? (
-            <p className="text-[13px] leading-relaxed text-white/70">
-              The admin API is not configured on this deployment. Set the{" "}
-              <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">ADMIN_TOKEN</code>{" "}
-              environment variable in Vercel and redeploy, then reload this page.
-            </p>
-          ) : (
-            <>
-              <p className="mb-4 text-[13px] leading-relaxed text-white/70">
-                Enter the operator token (<code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">ADMIN_TOKEN</code>) to manage stream listings.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void search(q, token)
-                }}
-                className="flex gap-2"
-              >
-                <Input
-                  type="password"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Admin token"
-                  className="h-10 rounded-full border-white/10 bg-white/5"
-                  aria-label="Admin token"
-                />
-                <Button type="submit" className="h-10 rounded-full bg-[#f0093a] px-5 hover:bg-[#d30734]">
-                  Unlock
-                </Button>
-              </form>
-            </>
-          )}
-        </div>
-      </div>
+      <AdminLoginCard
+        phase={session.phase}
+        email={session.email}
+        denied={session.denied}
+        authReady={session.authReady}
+        signIn={session.signIn}
+        signOut={session.signOut}
+        title="Stream operator panel"
+        subtitle="Sign in with your admin account to manage stream listings."
+      />
     )
   }
 
@@ -171,16 +123,16 @@ export function ViewAdmin() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => navigate("#/admin/seo")} className="rounded-full border-white/15 bg-white/5">
+          <Button variant="outline" onClick={() => window.location.assign("/admin/seo")} className="rounded-full border-white/15 bg-white/5">
             <Gauge className="mr-2 h-4 w-4" /> SEO Audit
           </Button>
-          <Button variant="outline" onClick={() => navigate("/admin/iptv")} className="rounded-full border-white/15 bg-white/5">
+          <Button variant="outline" onClick={() => window.location.assign("/admin/iptv")} className="rounded-full border-white/15 bg-white/5">
             <Radio className="mr-2 h-4 w-4" /> IPTV Line
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void search(q, token)}
+            onClick={() => void search(q)}
             className="gap-1.5"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh flags
@@ -191,7 +143,7 @@ export function ViewAdmin() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void search(q, token)
+          void search(q)
         }}
         className="mb-6 flex gap-2"
       >

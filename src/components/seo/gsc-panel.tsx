@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { Card, CardTitle, GscTable, Note, fmtTime } from "./shared"
 
-const TOKEN_KEY = "streamplay:admin-token"
 
 interface GscStateInfo {
   status: "not_configured" | "not_connected" | "error" | "connected"

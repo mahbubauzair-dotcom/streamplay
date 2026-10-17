@@ -398,24 +398,50 @@ describe("admin gate wiring (source-level)", () => {
   ]
 
   for (const ep of endpoints) {
-    test(`${ep} re-checks the admin token in every method`, () => {
+    test(`${ep} re-checks admin authorization in every method`, () => {
       const src = read(ep)
-      // count export async function methods vs adminTokenOk guards
+      // count export async function methods vs requireAdmin gates
       const methods = (src.match(/export async function (GET|POST|PUT|DELETE)/g) ?? []).length
-      const guards = (src.match(/adminTokenOk\(req\)/g) ?? []).length
+      const guards = (src.match(/await requireAdmin\(req\)/g) ?? []).length
       expect(methods).toBeGreaterThan(0)
       expect(guards).toBeGreaterThanOrEqual(methods)
     })
   }
 
-  test("google-verify: GET is public, POST/DELETE are gated", () => {
+  test("google-verify: GET is public, POST/DELETE are super-admin gated", () => {
     const src = read("src/app/api/admin/seo/google-verify/route.ts")
     expect(src).toContain("export async function GET(req: NextRequest)")
     expect(src).toContain("export async function POST(req: NextRequest)")
     expect(src).toContain("export async function DELETE(req: NextRequest)")
-    expect((src.match(/adminTokenOk\(req\)/g) ?? []).length).toBe(2)
+    expect((src.match(/await requireSuperAdmin\(req\)/g) ?? []).length).toBe(2)
+    expect((src.match(/await requireAdmin\(req\)/g) ?? []).length).toBe(0)
     // strict filename shape — no arbitrary file serving
     expect(src).toContain("/^google[a-zA-Z0-9_-]+\\.html$/")
+  })
+
+  test("gsc: GET admin-level; POST/PUT/DELETE (connection mgmt) super-admin only", () => {
+    const src = read("src/app/api/admin/seo/gsc/route.ts")
+    expect((src.match(/await requireAdmin\(req\)/g) ?? []).length).toBe(1)
+    expect((src.match(/await requireSuperAdmin\(req\)/g) ?? []).length).toBe(3)
+  })
+
+  test("no legacy ADMIN_TOKEN auth remains anywhere in admin code", () => {
+    const offenderList: string[] = []
+    const scan = (dir: string) => {
+      const abs = path.join(ROOT, dir)
+      if (!fs.existsSync(abs)) return
+      for (const entry of fs.readdirSync(abs, { withFileTypes: true, recursive: true })) {
+        if (!entry.isFile() || !/\.(ts|tsx)$/.test(entry.name)) continue
+        if (entry.name.endsWith(".test.ts")) continue
+        const rel = path.join(entry.parentPath ?? entry.path, entry.name)
+        if (rel.endsWith("lib/admin-auth.ts")) continue // documents the removal
+        const content = fs.readFileSync(rel, "utf8")
+        if (/adminTokenOk|ADMIN_TOKEN/.test(content)) offenderList.push(rel)
+      }
+    }
+    scan("src/app/api/admin")
+    scan("src/lib")
+    expect(offenderList).toEqual([])
   })
 })
 

@@ -36,13 +36,27 @@ export interface AdminIdentity {
   role: AdminRole
 }
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
-const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-const SUPABASE_SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
+interface AuthEnv {
+  url: string
+  anon: string
+  service: string | null
+}
+
+/**
+ * Env is read lazily (per call) so deployments can configure it without a
+ * module-reload deploy dance — and tests can exercise configured and
+ * unconfigured paths honestly.
+ */
+function authEnv(): AuthEnv | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anon) return null
+  return { url, anon, service: process.env.SUPABASE_SERVICE_ROLE_KEY || null }
+}
 
 /** Admin APIs are usable only when the auth backend itself is configured. */
 export function adminConfigured(): boolean {
-  return Boolean(SUPABASE_URL && SUPABASE_ANON)
+  return authEnv() !== null
 }
 
 /** Extract the Bearer access token from the request (null when absent). */
@@ -53,8 +67,9 @@ export function bearerTokenFrom(req: NextRequest): string | null {
   return token ? token : null
 }
 
-interface FetchLike {
-  (input: string, init?: { headers: Record<string, string>; signal?: never }): Promise<{
+/** Minimal fetch surface the verifier needs — injectable for network-free tests. */
+export interface FetchLike {
+  (input: string, init?: { headers: Record<string, string> }): Promise<{
     ok: boolean
     status: number
     json: () => Promise<unknown>
@@ -73,18 +88,17 @@ export async function verifyAdminAccessToken(
   accessToken: string,
   deps?: { fetch?: FetchLike }
 ): Promise<AdminIdentity | null> {
-  if (!adminConfigured()) return null
+  const env = authEnv()
+  if (!env) return null
   if (accessToken.length > 4096) return null // sanity cap
   const doFetch = (deps?.fetch ?? fetch) as FetchLike
-  const url = SUPABASE_URL as string
-  const anon = SUPABASE_ANON as string
 
   // 1 — identity: Supabase validates the JWT itself
   let userId: string
   let email: string | null
   try {
-    const res = await doFetch(`${url}/auth/v1/user`, {
-      headers: { apikey: anon, Authorization: `Bearer ${accessToken}` },
+    const res = await doFetch(`${env.url}/auth/v1/user`, {
+      headers: { apikey: env.anon, Authorization: `Bearer ${accessToken}` },
     })
     if (!res.ok) return null
     const user = (await res.json()) as { id?: unknown; email?: unknown }
@@ -98,11 +112,11 @@ export async function verifyAdminAccessToken(
   // 2 — authorization: role row for exactly this user
   let role: AdminRole | null = null
   try {
-    const headers = SUPABASE_SERVICE
-      ? { apikey: SUPABASE_SERVICE, Authorization: `Bearer ${SUPABASE_SERVICE}` }
-      : { apikey: anon, Authorization: `Bearer ${accessToken}` } // RLS self read
+    const headers = env.service
+      ? { apikey: env.service, Authorization: `Bearer ${env.service}` }
+      : { apikey: env.anon, Authorization: `Bearer ${accessToken}` } // RLS self read
     const res = await doFetch(
-      `${url}/rest/v1/admin_roles?user_id=eq.${encodeURIComponent(userId)}&select=user_id,role`,
+      `${env.url}/rest/v1/admin_roles?user_id=eq.${encodeURIComponent(userId)}&select=user_id,role`,
       { headers }
     )
     if (!res.ok) return null

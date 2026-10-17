@@ -22,7 +22,7 @@
  */
 
 import crypto from "node:crypto"
-import { getGscToken, clearGscToken } from "./store"
+import { getGscToken, clearGscToken, getSetting } from "./store"
 
 const GSC_API = "https://searchconsole.googleapis.com/webmasters/v3"
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
@@ -66,6 +66,42 @@ const CACHE_TTL = 15 * 60 * 1000
 
 export function oauthConfigured(): boolean {
   return Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET)
+}
+
+/**
+ * OAuth client credentials — env first (recommended), then the super-admin
+ * managed settings store (seo_settings keys google_oauth_client_id /
+ * google_oauth_client_secret, written only via the service-role key by
+ * /api/admin/seo/google-credentials). Values NEVER reach the client: only
+ * masked status is exposed by the API.
+ */
+export interface OAuthCreds {
+  clientId: string
+  clientSecret: string
+  source: "env" | "database"
+}
+
+export async function oauthCredentials(): Promise<OAuthCreds | null> {
+  const envId = process.env.GOOGLE_OAUTH_CLIENT_ID
+  const envSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET
+  if (envId && envSecret) return { clientId: envId, clientSecret: envSecret, source: "env" }
+  try {
+    const [dbId, dbSecret] = await Promise.all([
+      getSetting("google_oauth_client_id"),
+      getSetting("google_oauth_client_secret"),
+    ])
+    if (dbId && dbSecret) return { clientId: dbId, clientSecret: dbSecret, source: "database" }
+  } catch {
+    /* store unavailable — env-only */
+  }
+  return null
+}
+
+/** Async readiness for route guards: env OR stored credentials OR service account. */
+export async function oauthReady(): Promise<boolean> {
+  if (oauthConfigured()) return true
+  if (serviceAccount()) return true
+  return (await oauthCredentials()) !== null
 }
 
 // ---------- service account (JWT bearer) support ----------
@@ -172,12 +208,15 @@ export async function getAccessToken(): Promise<
   // service-account path — no Supabase dependency, token minted per instance
   if (serviceAccount()) return saAccessToken()
 
+  const creds = await oauthCredentials()
+  if (!creds) return { ok: false, state: { status: "not_configured" } }
+
   const rec = await getGscToken()
   if (!rec?.refresh_token) return { ok: false, state: { status: "not_connected" } }
 
   const body = new URLSearchParams({
-    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
-    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+    client_id: creds.clientId,
+    client_secret: creds.clientSecret,
     refresh_token: rec.refresh_token,
     grant_type: "refresh_token",
   })
@@ -200,9 +239,11 @@ export async function getAccessToken(): Promise<
 }
 
 /** Build the consent URL the admin is redirected to. `state` must be echoed in the callback. */
-export function buildAuthUrl(redirectUri: string, state: string, fullAccess = false): string {
+export async function buildAuthUrl(redirectUri: string, state: string, fullAccess = false): Promise<string | null> {
+  const creds = await oauthCredentials()
+  if (!creds) return null
   const params = new URLSearchParams({
-    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
+    client_id: creds.clientId,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: fullAccess ? GSC_SCOPE_FULL : GSC_SCOPE,
@@ -218,10 +259,12 @@ export async function exchangeCode(
   code: string,
   redirectUri: string
 ): Promise<{ ok: true; refreshToken: string } | { ok: false; reason: string }> {
+  const creds = await oauthCredentials()
+  if (!creds) return { ok: false, reason: "Google OAuth client credentials are not configured" }
   const body = new URLSearchParams({
     code,
-    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
-    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+    client_id: creds.clientId,
+    client_secret: creds.clientSecret,
     redirect_uri: redirectUri,
     grant_type: "authorization_code",
   })

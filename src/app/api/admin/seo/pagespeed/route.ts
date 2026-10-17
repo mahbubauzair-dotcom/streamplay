@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { runPageSpeed } from "@/lib/seo/pagespeed"
 import { requireAdmin, selfOrigin } from "@/lib/admin-auth"
 import { checkSameOriginUrl } from "@/lib/seo/ssrf"
+import { getSetting } from "@/lib/seo/store"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -54,8 +55,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "another PageSpeed run is in progress — try again in a few seconds" }, { status: 429 })
   }
 
-  // canonical name first; Vercel var may have been added as "PageSpeed_Insights_API"
-  const apiKey = process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API
+  // canonical name first; Vercel var may have been added as "PageSpeed_Insights_API";
+  // then the super-admin managed setting (google_pagespeed_api_key) as fallback
+  const stored = await getSetting("google_pagespeed_api_key").catch(() => null)
+  const apiKey = process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API ?? stored ?? undefined
   const run = runPageSpeed(target, strategy, apiKey)
   inflight = run
   const result = await run.finally(() => {

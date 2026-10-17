@@ -2,7 +2,8 @@
  * Persistence for the SEO audit module — raw PostgREST via fetch, exactly
  * like lib/stream-flags.ts. Keys are SERVER-side env vars and never ship to
  * the browser; tables are RLS-enabled (see supabase/schema-seo.sql and
- * supabase/schema-seo-lockdown.sql). All API routes check ADMIN_TOKEN before
+ * supabase/schema-seo-lockdown.sql). All API routes check the Supabase
+ * admin_roles gate (src/lib/admin-auth.ts) before
  * any of these functions is reachable.
  *
  * Key selection: SUPABASE_SERVICE_ROLE_KEY is preferred when the owner has

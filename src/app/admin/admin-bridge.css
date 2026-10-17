@@ -1,0 +1,37 @@
+/*
+ * StreamPlay admin bridge — aligns the existing app views (Tailwind glass
+ * styling) with the Bootstrap 5.3 admin theme when they are mounted inside
+ * the admin shell (.sp-admin scope only — public pages are never affected).
+ */
+
+/* The legacy views reserve header space (pt-24) for the TV chrome; inside
+   the admin shell the Bootstrap topbar already provides it. */
+.sp-admin .admin-host .pt-24 {
+  padding-top: 1.35rem !important;
+}
+.sp-admin .admin-host .min-h-\[70vh\],
+.sp-admin .admin-host .min-h-\[80vh\] {
+  min-height: 60vh;
+}
+
+/* Glass panels adopt the theme card surface */
+.sp-admin .admin-host .glass {
+  background: linear-gradient(155deg, rgba(12, 28, 48, 0.97), rgba(7, 18, 33, 0.98));
+  border: 1px solid var(--sp-border);
+  border-radius: 0.9rem;
+}
+
+/* Inputs/buttons inside mounted views: same radius language as the theme */
+.sp-admin .admin-host input,
+.sp-admin .admin-host select,
+.sp-admin .admin-host textarea {
+  border-radius: 0.6rem;
+}
+
+/* Keep the StreamPlay red on primary buttons rendered by the views */
+.sp-admin .admin-host .bg-\[\#f0093a\] {
+  background-color: var(--sp-primary) !important;
+}
+.sp-admin .admin-host .hover\:bg-\[\#d30734\]:hover {
+  background-color: #d10f3b !important;
+}

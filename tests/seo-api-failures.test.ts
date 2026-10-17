@@ -5,7 +5,6 @@
  */
 import { describe, test, expect, afterEach } from "bun:test"
 import { runPageSpeed } from "../src/lib/seo/pagespeed"
-import { adminTokenOk, adminUnauthorized } from "../src/lib/admin-auth"
 import { gscConfigured, fetchSnapshot, GSC_SCOPE } from "../src/lib/seo/gsc"
 
 const realFetch = globalThis.fetch
@@ -108,32 +107,39 @@ describe("PageSpeed client — API failure mapping", () => {
 // ---------- admin permission gate ----------
 
 describe("admin permission gate", () => {
-  const prev = process.env.ADMIN_TOKEN
-
-  test("no env token configured => 401 with configured:false (honest state)", async () => {
-    delete process.env.ADMIN_TOKEN
-    const req = { headers: new Headers({ authorization: "Bearer whatever" }) }
-    expect(adminTokenOk(req as never)).toBe(false)
-    const res = adminUnauthorized()
-    expect(res.status).toBe(401)
-    const body = (await res.json()) as { error: string; configured: boolean }
-    expect(body.error).toBe("unauthorized")
-    expect(body.configured).toBe(false)
-  })
-
-  test("configured token: exact Bearer match required", async () => {
-    process.env.ADMIN_TOKEN = "secret-test-token"
-    const ok = { headers: new Headers({ authorization: "Bearer secret-test-token" }) }
-    const wrong = { headers: new Headers({ authorization: "Bearer nope" }) }
-    const badScheme = { headers: new Headers({ authorization: "secret-test-token" }) }
-    expect(adminTokenOk(ok as never)).toBe(true)
-    expect(adminTokenOk(wrong as never)).toBe(false)
-    expect(adminTokenOk(badScheme as never)).toBe(false)
-  })
+  const savedUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const savedAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
   afterEach(() => {
-    if (prev === undefined) delete process.env.ADMIN_TOKEN
-    else process.env.ADMIN_TOKEN = prev
+    if (savedUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = savedUrl
+    if (savedAnon === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = savedAnon
+  })
+
+  test("no auth configured => gate answers 503 configured:false (honest state)", async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    const { requireAdmin } = await import("../src/lib/admin-auth")
+    const req = { headers: new Headers({ authorization: "Bearer whatever" }) }
+    const gate = await requireAdmin(req as never)
+    expect(gate.ok).toBe(false)
+    if (!gate.ok) {
+      expect(gate.response.status).toBe(503)
+      const body = (await gate.response.json()) as { error: string; configured: boolean }
+      expect(body.error).toBe("auth not configured")
+      expect(body.configured).toBe(false)
+    }
+  })
+
+  test("configured but tokenless request => 401 unauthorized", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://testsuite.supabase.co"
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test"
+    const { requireAdmin } = await import("../src/lib/admin-auth")
+    const req = { headers: new Headers() }
+    const gate = await requireAdmin(req as never)
+    expect(gate.ok).toBe(false)
+    if (!gate.ok) expect(gate.response.status).toBe(401)
   })
 })
 

@@ -2,6 +2,7 @@
 
 import { create } from "zustand"
 import type { CatalogMeta } from "./types"
+import type { Route } from "./routes"
 
 // ---------- hash router ----------
 

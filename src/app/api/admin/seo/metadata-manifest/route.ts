@@ -9,9 +9,9 @@ export const maxDuration = 60;
  * Admin-only metadata content manifest (spec Part 13): every eligible
  * indexable URL with its metadata, source fields, generation status and
  * duplicate-check results, plus the audit report and exclusion summary.
- * Gated by the same Bearer ADMIN_TOKEN as the rest of /api/admin/*.
+ * Gated by the Supabase admin_roles gate (requireAdmin) like every /api/admin/* route.
  */
-export function GET(req: NextRequest) {
+export async function GET(req: NextRequest) {
   const gate = await requireAdmin(req);
   if (!gate.ok) return gate.response;
 

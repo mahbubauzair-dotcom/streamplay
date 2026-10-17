@@ -12,9 +12,6 @@ import { ViewMovies } from "@/components/views/view-movies"
 import { ViewSeries } from "@/components/views/view-series"
 import { ViewMovie } from "@/components/views/view-movie"
 import { ViewShow } from "@/components/views/view-show"
-import { ViewAdmin } from "@/components/views/view-admin"
-import { ViewIptv } from "@/components/views/view-iptv"
-import { ViewSeo } from "@/components/views/view-seo"
 import { InfoDialogHost } from "@/components/tv/info-dialogs"
 import { AuthDialogHost } from "@/components/auth/auth-dialog"
 import { BottomNav } from "@/components/tv/bottom-nav"
@@ -34,25 +31,22 @@ export function AppShell({ initialRoute }: { initialRoute?: Route }) {
   const setMeta = useStreamPlay((s) => s.setMeta)
   const setSearchOpen = useStreamPlay((s) => s.setSearchOpen)
 
-  // Private screens (operator/SEO admin) rendered inside the SPA shell must
-  // never be indexable. Best-effort dynamic robots meta for JS-rendering
-  // crawlers; server auth on the underlying APIs is the real protection and
-  // is unchanged. Deep-link paths (/admin/seo, …) additionally send a real
-  // noindex from the server.
+  // Admin screens moved to the Bootstrap dashboard (/admin, /admin/seo,
+  // /admin/streams, /admin/iptv). Legacy SPA routes (#/admin, #/admin/seo,
+  // #/iptv) and any in-app hash links hand off with a full navigation so the
+  // dedicated layout — and its scoped CSS — take over. No TV-chrome admin
+  // views remain; the sign-in gate lives there now.
   useEffect(() => {
-    const isAdminView = route.name === "admin" || route.name === "seo" || route.name === "iptv"
-    const id = "sp-view-robots"
-    let el = document.getElementById(id) as HTMLMetaElement | null
-    if (isAdminView) {
-      if (!el) {
-        el = document.createElement("meta")
-        el.id = id
-        el.name = "robots"
-        document.head.appendChild(el)
-      }
-      el.content = "noindex, nofollow"
-    } else if (el) {
-      el.remove()
+    const target =
+      route.name === "admin"
+        ? "/admin/streams"
+        : route.name === "seo"
+          ? "/admin/seo"
+          : route.name === "iptv"
+            ? "/admin/iptv"
+            : null
+    if (target) {
+      window.location.replace(target)
     }
   }, [route.name])
 
@@ -90,9 +84,6 @@ export function AppShell({ initialRoute }: { initialRoute?: Route }) {
         {route.name === "series" && <ViewSeries key={`series-${route.params.q}-${route.params.lang}-${route.params.sort}`} params={route.params} />}
         {route.name === "movie" && <ViewMovie key={`movie-${route.id}`} id={route.id} />}
         {route.name === "show" && <ViewShow key={`show-${route.id}-${route.play}`} id={route.id} play={route.play} />}
-        {route.name === "admin" && <ViewAdmin key="admin" />}
-        {route.name === "seo" && <ViewSeo key="seo" />}
-        {route.name === "iptv" && <ViewIptv key="iptv" />}
       </main>
       <Footer />
       <SearchPalette />

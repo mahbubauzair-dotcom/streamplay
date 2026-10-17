@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { Card, Note } from "./shared"
 
-const TOKEN_KEY = "streamplay:admin-token"
 
 interface InventoryRow {
   url: string
@@ -182,7 +181,7 @@ export function MetadataPanel({ token }: { token: string }) {
       if (issue) params.set("issue", issue)
       const res = await fetch(`/api/admin/seo/metadata?${params}`, { headers: { Authorization: `Bearer ${token}` } })
       if (res.status === 401) {
-        sessionStorage.removeItem(TOKEN_KEY)
+        // session invalid server-side — reload so the sign-in gate takes over
         location.reload()
         return
       }

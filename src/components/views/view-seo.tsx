@@ -34,6 +34,8 @@ import {
   Timer,
 } from "lucide-react"
 import { toast } from "sonner"
+import { useAdminSession } from "@/lib/auth/use-admin-session"
+import { AdminLoginCard } from "@/components/auth/admin-login"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -43,7 +45,6 @@ import { computeSiteScore, type PageStatus } from "@/lib/seo/score"
 import { MetadataPanel } from "@/components/seo/metadata-panel"
 import { GscPanel } from "@/components/seo/gsc-panel"
 
-const TOKEN_KEY = "streamplay:admin-token"
 
 // ---------- types mirroring the API ----------
 
@@ -188,9 +189,7 @@ export function comparableDelta(now: Scan, prev?: Scan): string | undefined {
 // ---------- main component ----------
 
 export function ViewSeo() {
-  const [token, setToken] = useState("")
-  const [authed, setAuthed] = useState<boolean | null>(null)
-  const [notConfigured, setNotConfigured] = useState(false)
+  const session = useAdminSession()
   const [tab, setTab] = useState<"audit" | "metadata" | "gsc">("audit")
 
   const [scanning, setScanning] = useState(false)
@@ -226,30 +225,18 @@ export function ViewSeo() {
   const issuesRef = useRef<HTMLDivElement>(null)
   const stopRef = useRef(false)
 
-  const auth = useCallback((t: string) => ({ Authorization: `Bearer ${t}` }), [])
+  // Session headers for every admin API call — the server re-verifies the
+  // Supabase access token against admin_roles on each request.
+  const auth = useCallback(() => session.authHeaders(), [session])
+  // Child panels (metadata editor, GSC) take the raw bearer string; the
+  // Supabase access token fills the same role the old shared token did.
+  const token = auth().Authorization?.replace(/^Bearer /, "") ?? ""
 
-  useEffect(() => {
-    // deferred one tick: reads sessionStorage + probes the admin API without
-    // cascading renders during the effect pass (react-hooks rule)
-    queueMicrotask(() => {
-      const saved = sessionStorage.getItem(TOKEN_KEY)
-      if (saved) {
-        setToken(saved)
-        setAuthed(true)
-      }
-      void (async () => {
-        try {
-          const res = await fetch("/api/admin/seo/scans", { headers: saved ? { Authorization: `Bearer ${saved}` } : undefined })
-          if (res.status === 401) {
-            const d = (await res.json()) as { configured?: boolean }
-            setNotConfigured(d.configured === false)
-          }
-        } catch {
-          /* ignore */
-        }
-      })()
-    })
-  }, [])
+  // restore-on-401: an expired session flips the gate back to sign-in
+  const handle401 = useCallback(() => {
+    toast.error("Admin session expired — please sign in again")
+    void session.signOut()
+  }, [session])
 
   // handle OAuth return: #/admin/seo?gsc=ok|error&reason=...
   useEffect(() => {
@@ -266,16 +253,10 @@ export function ViewSeo() {
     window.dispatchEvent(new HashChangeEvent("hashchange"))
   }, [])
 
-  const handle401 = () => {
-    sessionStorage.removeItem(TOKEN_KEY)
-    setAuthed(false)
-    toast.error("Invalid admin token")
-  }
-
   const loadHistory = useCallback(
-    async (t: string) => {
+    async () => {
       try {
-        const res = await fetch("/api/admin/seo/scans", { headers: auth(t) })
+        const res = await fetch("/api/admin/seo/scans", { headers: auth() })
         if (res.status === 401) return handle401()
         const data = (await res.json()) as { available?: boolean; reason?: string; scans?: Scan[] }
         if (data.available === false) setStoreUnavailable(data.reason ?? "storage unavailable")
@@ -285,18 +266,18 @@ export function ViewSeo() {
         toast.error("Could not load scan history")
       }
     },
-    [auth]
+    [auth, handle401]
   )
 
   useEffect(() => {
-    if (!authed || !token) return
+    if (session.phase !== "signed-in" || session.denied) return
     let cancelled = false
     queueMicrotask(() => {
-      if (!cancelled) void loadHistory(token)
+      if (!cancelled) void loadHistory()
       // manual override count from real rows (spec Part 2 summary cards)
       void (async () => {
         try {
-          const res = await fetch("/api/admin/seo/metadata?page=1&pageSize=10", { headers: auth(token) })
+          const res = await fetch("/api/admin/seo/metadata?page=1&pageSize=10", { headers: auth() })
           if (!res.ok) return
           const d = (await res.json()) as { summary?: { bySource?: Record<string, number> } }
           const bs = d.summary?.bySource ?? {}
@@ -309,7 +290,7 @@ export function ViewSeo() {
     return () => {
       cancelled = true
     }
-  }, [authed, token, loadHistory])
+  }, [session.phase, session.denied, loadHistory])
 
   // ---------- quick audit ----------
   const runAudit = async () => {
@@ -317,7 +298,7 @@ export function ViewSeo() {
     setSeverityFilter("all")
     setBatchPages([])
     try {
-      const res = await fetch("/api/admin/seo/scan", { method: "POST", headers: auth(token), body: "{}" })
+      const res = await fetch("/api/admin/seo/scan", { method: "POST", headers: auth(), body: "{}" })
       if (res.status === 401) return handle401()
       if (res.status === 429) {
         const d = (await res.json()) as { error?: string }
@@ -340,7 +321,7 @@ export function ViewSeo() {
         `Scan complete — ${data.result.pages.length} URL(s), ${data.result.issues.length} issue(s)` +
           (data.result.truncated ? " (truncated at page limit)" : "")
       )
-      if (data.persisted) void loadHistory(token)
+      if (data.persisted) void loadHistory()
     } catch {
       toast.error("Scan request failed")
     } finally {
@@ -383,7 +364,7 @@ export function ViewSeo() {
         if (sessionId) body.sessionId = sessionId
         const res = await fetch("/api/admin/seo/scan", {
           method: "POST",
-          headers: { ...auth(token), "content-type": "application/json" },
+          headers: { ...auth(), "content-type": "application/json" },
           body: JSON.stringify(body),
         })
         if (res.status === 401) return handle401()
@@ -420,7 +401,7 @@ export function ViewSeo() {
       }
       setBatchPersisted(persistedAll)
       if (!persistedAll && storeNote) toast.error("Batch not persisted — " + storeNote)
-      if (persistedAll) void loadHistory(token)
+      if (persistedAll) void loadHistory()
     } catch {
       toast.error("Batch scan request failed — progress up to the last saved batch is kept; resume anytime")
     } finally {
@@ -440,7 +421,7 @@ export function ViewSeo() {
     try {
       const res = await fetch("/api/admin/seo/pagespeed", {
         method: "POST",
-        headers: { ...auth(token), "content-type": "application/json" },
+        headers: { ...auth(), "content-type": "application/json" },
         body: JSON.stringify({ url: psiUrl || undefined, strategy: psiStrategy }),
       })
       if (res.status === 401) return handle401()
@@ -478,7 +459,7 @@ export function ViewSeo() {
   }
 
   const refreshData = async () => {
-    await loadHistory(token)
+    await loadHistory()
     toast.success("Data refreshed from sources")
   }
 
@@ -589,56 +570,19 @@ export function ViewSeo() {
 
   const lastScanTime = lastScan?.result.finishedAt ?? lastScan?.result.startedAt
 
-  // ---- login gate ----
-  if (!authed) {
+  // ---- login gate (Supabase email + password; enforcement is server-side) ----
+  if (session.phase !== "signed-in" || session.denied) {
     return (
-      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-5 pb-10 pt-24">
-        <div className="rounded-2xl glass p-6">
-          <div className="mb-4 flex items-center gap-2 text-white">
-            <Gauge className="h-5 w-5 text-[#ff567a]" />
-            <h1 className="text-lg font-bold">SEO management</h1>
-          </div>
-          {notConfigured ? (
-            <p className="text-[13px] leading-relaxed text-white/70">
-              The admin API is not configured on this deployment. Set the{" "}
-              <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">ADMIN_TOKEN</code> environment
-              variable in Vercel and redeploy, then reload this page.
-            </p>
-          ) : (
-            <>
-              <p className="mb-4 text-[13px] leading-relaxed text-white/70">
-                Enter the operator token (
-                <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">ADMIN_TOKEN</code>) to manage
-                SEO. Same token as the stream admin panel.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void (async () => {
-                    const res = await fetch("/api/admin/seo/scans", { headers: auth(token) })
-                    if (res.status === 401) return handle401()
-                    sessionStorage.setItem(TOKEN_KEY, token)
-                    setAuthed(true)
-                  })()
-                }}
-                className="flex gap-2"
-              >
-                <Input
-                  type="password"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Admin token"
-                  className="h-10 rounded-full border-white/10 bg-white/5"
-                  aria-label="Admin token"
-                />
-                <Button type="submit" className="h-10 rounded-full bg-[#f0093a] px-5 hover:bg-[#d30734]">
-                  Unlock
-                </Button>
-              </form>
-            </>
-          )}
-        </div>
-      </div>
+      <AdminLoginCard
+        phase={session.phase}
+        email={session.email}
+        denied={session.denied}
+        authReady={session.authReady}
+        signIn={session.signIn}
+        signOut={session.signOut}
+        title="SEO Center"
+        subtitle="Sign in with your StreamPlay admin account to manage SEO."
+      />
     )
   }
 
@@ -671,7 +615,7 @@ export function ViewSeo() {
           <Button variant="outline" onClick={refreshData} className="rounded-full border-white/15 bg-white/5 hover:bg-white/10">
             <RefreshCw className="mr-1 h-4 w-4" /> Refresh data
           </Button>
-          <Button variant="ghost" onClick={() => navigate("#/admin/streams")} className="rounded-full text-white/70 hover:text-white">
+          <Button variant="ghost" onClick={() => window.location.assign("/admin/streams")} className="rounded-full text-white/70 hover:text-white">
             <ArrowLeft className="mr-1 h-4 w-4" /> Stream admin
           </Button>
         </div>
