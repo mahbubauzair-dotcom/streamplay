@@ -34,11 +34,19 @@ const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Content",
     items: [
+      { href: "/admin/movies", label: "Movies", icon: "bi-film" },
+      { href: "/admin/webseries", label: "Web Series", icon: "bi-collection-play" },
       { href: "/admin/streams", label: "Live TV Channels", icon: "bi-tv" },
       { href: "/admin/iptv", label: "IPTV Lines", icon: "bi-hdd-network" },
     ],
   },
-  { group: "Growth & SEO", items: [{ href: "/admin/seo", label: "SEO Center", icon: "bi-search" }] },
+  {
+    group: "Growth & SEO",
+    items: [
+      { href: "/admin/seo", label: "SEO Center", icon: "bi-search" },
+      { href: "/admin/seo/settings", label: "SEO Settings", icon: "bi-sliders" },
+    ],
+  },
   {
     group: "System",
     items: [

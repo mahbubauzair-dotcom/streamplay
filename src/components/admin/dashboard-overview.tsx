@@ -262,6 +262,11 @@ export function DashboardOverview() {
                   <span><span className="d-block small fw-semibold">SEO Center</span><span className="footer-note">Audits · metadata · GSC</span></span>
                   <i className="bi bi-chevron-right arrow" />
                 </Link>
+                <Link className="quick-action text-decoration-none" href="/admin/movies">
+                  <span className="metric-icon bg-purple-subtle text-purple"><i className="bi bi-film" /></span>
+                  <span><span className="d-block small fw-semibold">Manage Content</span><span className="footer-note">Movies &amp; series registry</span></span>
+                  <i className="bi bi-chevron-right arrow" />
+                </Link>
                 <Link className="quick-action text-decoration-none" href="/admin/streams">
                   <span className="metric-icon bg-success-subtle text-success"><i className="bi bi-tv" /></span>
                   <span><span className="d-block small fw-semibold">Manage Live TV</span><span className="footer-note">Search · unlist · restore</span></span>

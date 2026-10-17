@@ -86,6 +86,8 @@ body { min-height: 100vh; background-color: var(--sp-bg); background-image: radi
 .modal-header, .modal-footer { border-color: var(--sp-border); }
 .token-note { background: rgba(67,166,255,.07); border: 1px solid rgba(67,166,255,.2); border-radius: .7rem; color: #b9d9fb; }
 .footer-note { color: #7388a5; font-size: .72rem; }
+.cat-thumb { position: relative; width: 40px; height: 40px; border-radius: 10px; background: #122841; color: #5f7ca3; display: grid; place-items: center; overflow: hidden; }
+.cat-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 4px; background: #fff; }
 @media (min-width: 992px) {
   .sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sp-sidebar-width)!important; display: flex!important; flex-direction: column; border-right: 1px solid var(--sp-border)!important; }
   .main { margin-left: var(--sp-sidebar-width); }

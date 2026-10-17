@@ -15,6 +15,9 @@
  * ("improved from …") appear ONLY between two COMPLETED scans of the SAME
  * scope (the scope is stored with each scan's counts); nothing is ever
  * fabricated.
+ *
+ * `initialTab` lets /admin/seo/settings deep-link straight into Metadata;
+ * tab changes are mirrored to ?tab= so any tab stays shareable.
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -188,9 +191,22 @@ export function comparableDelta(now: Scan, prev?: Scan): string | undefined {
 
 // ---------- main component ----------
 
-export function ViewSeo() {
+export function ViewSeo({ initialTab = "audit" }: { initialTab?: "audit" | "metadata" | "gsc" } = {}) {
   const session = useAdminSession()
-  const [tab, setTab] = useState<"audit" | "metadata" | "gsc">("audit")
+  const [tab, setTab] = useState<"audit" | "metadata" | "gsc">(initialTab)
+
+  // keep the URL in sync so any tab is deep-linkable (e.g. from the sidebar)
+  const changeTab = useCallback((next: "audit" | "metadata" | "gsc") => {
+    setTab(next)
+    try {
+      const url = new URL(window.location.href)
+      if (next === "audit") url.searchParams.delete("tab")
+      else url.searchParams.set("tab", next)
+      window.history.replaceState(null, "", url)
+    } catch {
+      /* SSR or restricted environment — tab state alone is fine */
+    }
+  }, [])
 
   const [scanning, setScanning] = useState(false)
   const [lastScan, setLastScan] = useState<QuickScanResponse | null>(null)
@@ -632,7 +648,7 @@ export function ViewSeo() {
         ).map(([key, label]) => (
           <button
             key={key}
-            onClick={() => setTab(key)}
+            onClick={() => changeTab(key)}
             className={cn(
               "flex-1 rounded-full px-4 py-2 text-[13px] font-medium transition-colors",
               tab === key ? "bg-[#f0093a] text-white" : "text-white/60 hover:text-white"
