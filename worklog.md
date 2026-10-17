@@ -384,3 +384,19 @@ Work Log:
 Stage Summary:
 - Local main carries the complete integrated dashboard + Supabase auth migration; production untouched
 - Owner actions before/after deploy: create super-admin user (Dashboard → Auth → Users) + insert UUID via setup_admin.sql recipe; sign in at /admin; optional SUPABASE_SERVICE_ROLE_KEY enables credential storage UI + roster + lockdown SQL; retire ADMIN_TOKEN env var
+
+---
+Task ID: 28-b
+Agent: main (Super Z)
+Task: "activate preview panel" — bring the integrated dashboard up for owner review
+
+Work Log:
+- Sandbox state verified: node_modules present, zeo.db restored via ensure-zeodb.mjs (58.6 MB), .env.local intact (public Supabase URL/anon key)
+- Confirmed Task 28 work already committed at HEAD 90b91fc (Bootstrap 5.3 admin + Supabase auth migration); bun test 192/192 pass
+- Preview runner (.zscripts/dev.sh) alive: bun run dev on :3000 with auto-restart loop; dev.log confirms compile+serve
+- Route smoke: / /admin /admin/seo /admin/iptv /admin/settings /admin/users all 200; /admin HTML carries sp-admin scope; /api/admin/whoami unauth 401 {"configured":true} (real Supabase token verification, no ADMIN_TOKEN)
+- Preview hostname verified: preview-6ad3cf18-145cf406-26050e71d099.space-z.ai resolves via gateway (in-sandbox 404 is session-gated, expected); owner link provided
+- No code changes; no push; no deploy (owner review gate stands)
+
+Stage Summary:
+- Preview panel live for owner review of the Bootstrap 5.3 admin dashboard; owner still needs to create their Supabase auth user + super_admin row to sign in at /admin; deploy remains frozen pending approval
