@@ -66,7 +66,7 @@ describe("approved copy: landing metadata", () => {
     const l = landing("/webseries/")
     expect(l.title).toBe("Discover Web Series & TV Shows | StreamPlay")
     expect(l.description).toBe(
-      "Discover web series and TV shows on StreamPlay. Explore series details, browse available seasons and episodes, and find your next story."
+      "Explore the StreamPlay web series catalogue by language, season count and release year. View series details and check viewing availability in the StreamPlay app."
     )
     expect(l.focusKeyword).toBe("discover web series")
   })
