@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { runPageSpeed } from "@/lib/seo/pagespeed"
 import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth"
 import { checkSameOriginUrl } from "@/lib/seo/ssrf"
+import { resolveGoogleCredentials } from "@/lib/seo/google-credentials"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -10,8 +11,10 @@ export const maxDuration = 60 // literal required by Next segment config; Hobby 
 /**
  * POST /api/admin/seo/pagespeed — run the official PageSpeed Insights API
  * against one URL of THIS deployment (same-origin enforced) for a chosen
- * strategy. The optional PAGESPEED_API_KEY stays server-side. Failures are
- * reported honestly ({available:false, reason}) — never synthesized scores.
+ * strategy. The optional API key is resolved server-side: SEO Center →
+ * Settings (database) first, then the PAGESPEED_API_KEY env fallback. It
+ * stays server-side. Failures are reported honestly ({available:false,
+ * reason}) — never synthesized scores.
  */
 
 // small in-process cache so Refresh-spam doesn't burn PSI quota
@@ -54,8 +57,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "another PageSpeed run is in progress — try again in a few seconds" }, { status: 429 })
   }
 
-  // canonical name first; Vercel var may have been added as "PageSpeed_Insights_API"
-  const apiKey = process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API
+  // database key (Settings tab) first, then env fallbacks (canonical name;
+  // Vercel var may have been added as "PageSpeed_Insights_API")
+  const creds = await resolveGoogleCredentials()
+  const apiKey = creds.apiKey.value ?? process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API ?? undefined
   const run = runPageSpeed(target, strategy, apiKey)
   inflight = run
   const result = await run.finally(() => {

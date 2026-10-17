@@ -1,8 +1,10 @@
 "use client"
 
 /**
- * SEO admin panel (/admin/seo) — admin-only module. Three tabs:
+ * SEO admin panel (/admin/seo) — admin-only module. Five tabs:
  *
+ *   Overview       — KPI dashboard from the latest COMPLETED audit (honest
+ *                    empty states), score breakdown, quick actions, checks.
  *   Audit          — self-origin technical crawl (quick or resumable scope
  *                    batches over the registry inventory), issues, history,
  *                    CSV export, PageSpeed Insights.
@@ -10,6 +12,9 @@
  *                    (components/seo/metadata-panel.tsx).
  *   Search Console — real GSC connection, reports, inspection, sitemaps
  *                    (components/seo/gsc-panel.tsx).
+ *   Settings       — owner's own Google API credentials (masked, super-admin
+ *                    editable) + how credential resolution works
+ *                    (components/seo/settings-panel.tsx).
  *
  * Honesty rules: unavailable data is labeled unavailable; scan comparisons
  * ("improved from …") appear ONLY between two COMPLETED scans of the SAME
@@ -42,10 +47,12 @@ import { Card, CardTitle, IssueRow, Note, StatCard, fmtTime, type Issue, type Se
 import { computeSiteScore, type PageStatus } from "@/lib/seo/score"
 import { MetadataPanel } from "@/components/seo/metadata-panel"
 import { GscPanel } from "@/components/seo/gsc-panel"
+import { OverviewPanel, type SeoTab } from "@/components/seo/overview-panel"
+import { SettingsPanel } from "@/components/seo/settings-panel"
 import { AdminLogin } from "@/components/admin/admin-login"
 import { useAdminSession, adminFetch, type AdminRole } from "@/lib/auth/admin-client"
 
-export type TabKey = "audit" | "metadata" | "gsc"
+export type TabKey = SeoTab
 
 // ---------- types mirroring the API ----------
 
@@ -194,7 +201,8 @@ export function comparableDelta(now: Scan, prev?: Scan): string | undefined {
 export function ViewSeo() {
   const session = useAdminSession()
   const role: AdminRole | null = session.role
-  const [tab, setTab] = useState<TabKey>("audit")
+  const [tab, setTab] = useState<TabKey>("overview")
+  const [dataVersion, setDataVersion] = useState(0)
 
   const [scanning, setScanning] = useState(false)
   const [lastScan, setLastScan] = useState<QuickScanResponse | null>(null)
@@ -257,6 +265,7 @@ export function ViewSeo() {
         const data = (await res.json()) as { available?: boolean; reason?: string; scans?: Scan[] }
         if (data.available === false) setStoreUnavailable(data.reason ?? "storage unavailable")
         setScanHistory(data.scans ?? [])
+        setDataVersion((v) => v + 1) // Overview tab re-reads the latest stored audit
       } catch {
         setScanHistory([])
         toast.error("Could not load scan history")
@@ -616,9 +625,11 @@ export function ViewSeo() {
       <div className="mb-5 flex gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1">
         {(
           [
+            ["overview", "Overview"],
             ["audit", "Audit"],
             ["metadata", "Metadata"],
             ["gsc", "Search Console"],
+            ["settings", "Settings"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -634,8 +645,20 @@ export function ViewSeo() {
         ))}
       </div>
 
+      {tab === "overview" && (
+        <OverviewPanel
+          role={role}
+          dataVersion={dataVersion}
+          onRunAudit={runAudit}
+          onGoTab={setTab}
+          overridesCount={overridesCount}
+          registryEligible={lastScan?.registryEligible ?? null}
+          auditBusy={scanning || batchRunning}
+        />
+      )}
       {tab === "metadata" && <MetadataPanel />}
       {tab === "gsc" && <GscPanel role={role} />}
+      {tab === "settings" && <SettingsPanel role={role} onGoTab={setTab} />}
 
       {tab === "audit" && (
         <div>

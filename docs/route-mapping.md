@@ -83,7 +83,11 @@ Notes:
   (7,948 URLs currently). Excluded by construction: favorites, admin, API,
   `#/watch/` sessions, search/filter states, non-eligible records.
 - No `lastmod` is emitted (no trustworthy per-record timestamps exist).
-- `robots.txt` unchanged (Sitemap directive already present).
+- `robots.txt` is a dynamic app route (`src/app/robots.ts`, revalidate 1h):
+  the public catalogue stays crawlable while `/api/`, `/auth/`, `/admin`,
+  `/watch/`, `/movie/`, `/show/` and `/favorites` (player deep links and
+  private screens) are disallowed; the static `public/robots.txt` file was
+  removed when this route shipped.
 
 ## 5. Regression evidence
 

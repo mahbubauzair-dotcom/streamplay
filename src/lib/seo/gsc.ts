@@ -30,6 +30,7 @@
 
 import crypto from "node:crypto"
 import { getGscToken, clearGscToken } from "./store"
+import { resolveGoogleCredentials } from "./google-credentials"
 
 const GSC_API = "https://searchconsole.googleapis.com/webmasters/v3"
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
@@ -73,6 +74,25 @@ const CACHE_TTL = 15 * 60 * 1000
 
 export function oauthConfigured(): boolean {
   return Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET)
+}
+
+/**
+ * OAuth client credentials, resolved server-side: database (SEO Center →
+ * Settings, owner-pasted) first, environment variables as fallback. Returns
+ * null when neither source is configured. Values never leave the server.
+ */
+export async function oauthClient(): Promise<{ id: string; secret: string } | null> {
+  const creds = await resolveGoogleCredentials()
+  if (creds.clientId.value && creds.clientSecret.value) {
+    return { id: creds.clientId.value, secret: creds.clientSecret.value }
+  }
+  return null
+}
+
+/** Async configured-check used by the API routes: database OR env OR service account. */
+export async function gscReady(): Promise<boolean> {
+  if (serviceAccount()) return true
+  return (await oauthClient()) !== null
 }
 
 // ---------- service account (JWT bearer) support ----------
@@ -230,7 +250,8 @@ export function gscConfigured(): boolean {
 export async function getAccessToken(): Promise<
   { ok: true; token: string } | { ok: false; state: GscState }
 > {
-  if (!gscConfigured()) return { ok: false, state: { status: "not_configured" } }
+  const oc = await oauthClient()
+  if (!oc && !serviceAccount()) return { ok: false, state: { status: "not_configured" } }
 
   // service-account path — no Supabase dependency, token minted per instance
   if (serviceAccount()) return saAccessToken()
@@ -239,8 +260,8 @@ export async function getAccessToken(): Promise<
   if (!rec?.refresh_token) return { ok: false, state: { status: "not_connected" } }
 
   const body = new URLSearchParams({
-    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
-    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+    client_id: oc!.id,
+    client_secret: oc!.secret,
     refresh_token: rec.refresh_token,
     grant_type: "refresh_token",
   })
@@ -263,9 +284,11 @@ export async function getAccessToken(): Promise<
 }
 
 /** Build the consent URL the admin is redirected to. `state` must be echoed in the callback. */
-export function buildAuthUrl(redirectUri: string, state: string, fullAccess = false): string {
+export async function buildAuthUrl(redirectUri: string, state: string, fullAccess = false): Promise<string | null> {
+  const oc = await oauthClient()
+  if (!oc) return null
   const params = new URLSearchParams({
-    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
+    client_id: oc.id,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: fullAccess ? GSC_SCOPE_FULL : GSC_SCOPE,
@@ -281,10 +304,12 @@ export async function exchangeCode(
   code: string,
   redirectUri: string
 ): Promise<{ ok: true; refreshToken: string } | { ok: false; reason: string }> {
+  const oc = await oauthClient()
+  if (!oc) return { ok: false, reason: "Google OAuth client is not configured — add the client ID and secret in SEO Center → Settings" }
   const body = new URLSearchParams({
     code,
-    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
-    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+    client_id: oc.id,
+    client_secret: oc.secret,
     redirect_uri: redirectUri,
     grant_type: "authorization_code",
   })

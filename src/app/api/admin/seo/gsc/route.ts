@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
-  gscConfigured,
-  oauthConfigured,
+  gscReady,
+  oauthClient,
   serviceAccount,
   serviceAccountConfigError,
   serviceAccountSource,
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
   const authz = await verifyAdmin(req)
   if (!authz.ok) return adminAuthzError(authz)
 
-  if (!gscConfigured()) {
+  if (!(await gscReady())) {
     // Distinguish a genuinely absent credential from one that is set but broken
     // (invalid JSON / missing fields) — the connection test must show the real
     // reason, never a fake "connected".
@@ -59,9 +59,9 @@ export async function GET(req: NextRequest) {
       state: { status: "not_configured" },
       setupHint:
         "Set GOOGLE_SERVICE_ACCOUNT_JSON in Vercel to the raw GCP service-account JSON key (its email must be added in Search Console → Settings → Users and permissions with at least Full permission), " +
-        "or set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (OAuth web client, redirect URI " +
+        "or paste your own GOOGLE_OAUTH_CLIENT_ID / SECRET in SEO Center → Settings (or set the same-named env vars, OAuth web client, redirect URI " +
         oauthRedirectUri(req) +
-        "). Then redeploy — env changes only apply to new deployments.",
+        "). Env changes require a redeploy; Settings-tab keys apply immediately.",
     })
   }
 
@@ -84,13 +84,14 @@ export async function POST(req: NextRequest) {
   // OAuth connect stores a Google refresh token — credential management, super admin only.
   const authz = await verifyAdmin(req, "super_admin")
   if (!authz.ok) return adminAuthzError(authz)
-  if (!oauthConfigured()) {
+  const oc = await oauthClient()
+  if (!oc) {
     const sa = serviceAccount()
     return NextResponse.json(
       {
         error: sa
           ? "Service-account mode is active — OAuth consent flow is unavailable (and unnecessary). If the panel shows an error, add the service-account email as an Owner on the Search Console property."
-          : "Google OAuth env vars not configured",
+          : "Google OAuth client not configured — add your client ID and secret in SEO Center → Settings (super admin)",
         configured: false,
       },
       { status: 503 }
@@ -107,7 +108,10 @@ export async function POST(req: NextRequest) {
   }
 
   const state = crypto.randomUUID()
-  const authUrl = buildAuthUrl(oauthRedirectUri(req), state, fullAccess)
+  const authUrl = await buildAuthUrl(oauthRedirectUri(req), state, fullAccess)
+  if (!authUrl) {
+    return NextResponse.json({ error: "Google OAuth client not configured", configured: false }, { status: 503 })
+  }
   const res = NextResponse.json({ authUrl, fullAccess })
   res.cookies.set("sp-seo-oauth-state", state, {
     httpOnly: true,

@@ -442,3 +442,23 @@ Work Log:
 
 Stage Summary:
 - DEPLOYED: Supabase email/password admin auth live on production; ADMIN_TOKEN system gone. Owner next: create their user in Supabase Auth + grant super_admin (bootstrap insert in supabase/sql/setup_admin.sql) to unlock the dashboard.
+
+---
+Task ID: 28-b
+Agent: main (Z.ai)
+Task: Task 28 Part B/C completion — SEO Center Overview+Settings tabs, Google credential storage, dynamic robots.txt
+
+Work Log:
+- New src/lib/seo/google-credentials.ts: server-side credential resolution (DB seo_settings FIRST, env fallback: PAGESPEED_API_KEY / PageSpeed_Insights_API / GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET), maskCredential (••••+last4), validateGoogleCredential (client ID must end .apps.googleusercontent.com; no whitespace; 10–255 chars; "" = clear).
+- New /api/admin/seo/google-settings: GET admin-gated (masked status + source per field, storeAvailable honest), POST super_admin-gated (absent=untouched, ""=clear DB value, value=validate+store; 503 with schema hint when storage unavailable). Responses never echo raw credentials.
+- gsc.ts: oauthClient() (DB-first pair) + async gscReady(); getAccessToken/buildAuthUrl/exchangeCode use it; gsc route + setup hints updated (Settings-tab keys apply immediately, env still needs redeploy). pagespeed route resolves key DB-first.
+- robots.txt migrated: src/app/robots.ts (revalidate 1h) — public catalogue crawlable; /api/, /auth/, /admin, /watch/, /movie/, /show/, /favorites disallowed (trailing-slash prefixes so /movie/ never matches /movies/); Sitemap: registry sitemap. Static public/robots.txt removed (git rm).
+- SEO Center: view-seo now 5 tabs (default Overview). New OverviewPanel: health-score gauge + KPI cards (pages audited, passed/warnings/errors + %, page overrides, last audit + run button), 8 honest breakdown bars (same documented weight model per area: metadata / indexability share / crawl / canonical / content / social / structure / sitemap evidence), quick actions (run audit, page editor, audit details, GSC, settings, open robots/sitemap), technical quick-checks (robots/sitemap/self-canonical %/homepage 200), recent-issues table (top 8 by severity), honest "Not audited yet"/storage-unavailable states — no fabricated numbers anywhere.
+- New SettingsPanel ("Your keys, your control" per owner's reference images): three credential fields with eye toggles + masked saved-state chips (database/env), Save/Clear (super_admin only; read-only note for admin), GSC connect pointer, resolution explainer. Owner's rule honored: StreamPlay provides NO keys.
+- Tests: tests/seo-google-settings.test.ts (17): validation matrix, masking, resolution order (DB>env>none via PostgREST stubs), robots prefix safety (public paths never match; private/play/admin/API all match), source shape (admin/super_admin gates, masked-only responses, no accidental wipes, gscReady wiring). 211/211 total.
+- Docs: route-mapping.md sitemap/robots section updated.
+- Verification: tsc clean (changed files), eslint clean, build PASS (/robots.txt route listed), dev walkthrough: /robots.txt exact content, google-settings 401 unauthenticated, admin gate renders (Supabase email/password), invalid login -> "Incorrect email or password.", new panels present in client chunk (da32a35b…), homepage 200, console clean (HMR only; dev-overlay badge = pre-existing hydration warning). Full in-panel walkthrough needs the owner's super_admin login (no service-role key here; no test users created in the owner's Supabase).
+- Committed on main (owner pre-approved push+deploy in this session). Deploy poller: scripts/poll_deploy_task28a.py.
+
+Stage Summary:
+- SEO Center complete: Overview (honest dashboard) + Audit + Metadata + Search Console + Settings (owner-only keys, masked). Google credentials resolve DB->env server-side; robots.txt dynamic and correctly excludes admin/private/play/API. Owner setup remains: Supabase user + super_admin grant (setup_admin.sql), SEO schema if not yet applied (schema-seo-all-in-one.sql), optionally paste keys in Settings tab.

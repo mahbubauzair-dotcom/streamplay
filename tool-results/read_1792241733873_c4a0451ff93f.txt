@@ -1,0 +1,1256 @@
+     1→"use client"
+     2→
+     3→/**
+     4→ * SEO admin panel (/admin/seo) — admin-only module. Three tabs:
+     5→ *
+     6→ *   Audit          — self-origin technical crawl (quick or resumable scope
+     7→ *                    batches over the registry inventory), issues, history,
+     8→ *                    CSV export, PageSpeed Insights.
+     9→ *   Metadata       — page inventory + per-page editor + bulk tools
+    10→ *                    (components/seo/metadata-panel.tsx).
+    11→ *   Search Console — real GSC connection, reports, inspection, sitemaps
+    12→ *                    (components/seo/gsc-panel.tsx).
+    13→ *
+    14→ * Honesty rules: unavailable data is labeled unavailable; scan comparisons
+    15→ * ("improved from …") appear ONLY between two COMPLETED scans of the SAME
+    16→ * scope (the scope is stored with each scan's counts); nothing is ever
+    17→ * fabricated.
+    18→ */
+    19→
+    20→import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+    21→import {
+    22→  AlertTriangle,
+    23→  ArrowLeft,
+    24→  CheckCircle2,
+    25→  CircleAlert,
+    26→  Download,
+    27→  Gauge,
+    28→  Info,
+    29→  ListChecks,
+    30→  Play,
+    31→  RefreshCw,
+    32→  Search,
+    33→  Square,
+    34→  Timer,
+    35→} from "lucide-react"
+    36→import { toast } from "sonner"
+    37→import { Button } from "@/components/ui/button"
+    38→import { Input } from "@/components/ui/input"
+    39→import { cn } from "@/lib/utils"
+    40→import { navigate } from "@/lib/router"
+    41→import { Card, CardTitle, IssueRow, Note, StatCard, fmtTime, type Issue, type Severity } from "@/components/seo/shared"
+    42→import { computeSiteScore, type PageStatus } from "@/lib/seo/score"
+    43→import { MetadataPanel } from "@/components/seo/metadata-panel"
+    44→import { GscPanel } from "@/components/seo/gsc-panel"
+    45→import { AdminLogin } from "@/components/admin/admin-login"
+    46→import { useAdminSession, adminFetch, type AdminRole } from "@/lib/auth/admin-client"
+    47→
+    48→export type TabKey = "audit" | "metadata" | "gsc"
+    49→
+    50→// ---------- types mirroring the API ----------
+    51→
+    52→interface PageRow {
+    53→  url: string
+    54→  status: number
+    55→  ok: boolean
+    56→  load_ms: number
+    57→  title: string
+    58→  title_len: number
+    59→  description: string
+    60→  description_len: number
+    61→  h1_count: number
+    62→  canonical: string
+    63→  canonical_self: boolean
+    64→  meta_robots: string
+    65→  x_robots_tag?: string
+    66→  indexable: boolean
+    67→  lang: string
+    68→  viewport: boolean
+    69→  og_tags: number
+    70→  twitter_tags?: number
+    71→  favicon: boolean
+    72→  links_found: number
+    73→  internal_links: number
+    74→  img_total?: number
+    75→  img_missing_alt?: number
+    76→  jsonld_blocks?: number
+    77→  jsonld_invalid?: number
+    78→  notes: string[]
+    79→}
+    80→
+    81→export interface Scan {
+    82→  id: string
+    83→  origin: string
+    84→  started_at: string
+    85→  finished_at: string
+    86→  status: string
+    87→  duration_ms: number
+    88→  pages_crawled: number
+    89→  truncated: boolean
+    90→  counts: Record<Severity, number> & { scope?: string }
+    91→  robots_found: boolean
+    92→  sitemap_found: boolean
+    93→}
+    94→
+    95→interface QuickScanResponse {
+    96→  scanId: string | null
+    97→  persisted: boolean
+    98→  persistenceHint: string | null
+    99→  origin: string
+   100→  scope: "quick"
+   101→  registryEligible?: number
+   102→  result: {
+   103→    pages: PageRow[]
+   104→    issues: Issue[]
+   105→    counts: Record<Severity, number>
+   106→    truncated: boolean
+   107→    startedAt: string
+   108→    finishedAt: string
+   109→    robots: {
+   110→      found: boolean
+   111→      sitemapDirectives: string[]
+   112→      blocksEverything: boolean
+   113→      httpStatus?: number
+   114→      fetchMs?: number
+   115→      sha256?: string
+   116→    }
+   117→    sitemap: {
+   118→      found: boolean
+   119→      urlCount: number
+   120→      httpStatus?: number
+   121→      contentType?: string
+   122→      bytes?: number
+   123→      fetchMs?: number
+   124→      lastmodSample?: string[]
+   125→    }
+   126→    resources: { url: string; status: number; ok: boolean; note: string }[]
+   127→  }
+   128→}
+   129→
+   130→interface BatchScanResponse {
+   131→  scope: "inventory" | "urls"
+   132→  sessionId: string
+   133→  persisted: boolean
+   134→  persistenceHint: string | null
+   135→  totalUrls: number
+   136→  offset: number
+   137→  nextOffset: number
+   138→  done: boolean
+   139→  truncated: boolean
+   140→  elapsedMs: number
+   141→  pages: PageRow[]
+   142→  issues: Issue[]
+   143→  duplicateIssues: Issue[] | null
+   144→  counts: Record<Severity, number>
+   145→}
+   146→
+   147→interface PsiData {
+   148→  available: boolean
+   149→  reason?: string
+   150→  strategy?: string
+   151→  performanceScore?: number | null
+   152→  lab?: { id: string; label: string; score: number | null }[]
+   153→  fieldData?: { available: boolean; overallCategory: string | null; metrics: { id: string; label: string; value: string; category: string }[] }
+   154→  suggestions?: { audit: string; title: string; displayValue: string; savingsMs: number }[]
+   155→  fetchedAt?: string
+   156→  cached?: boolean
+   157→}
+   158→
+   159→const SEVERITIES: Severity[] = ["high", "medium", "low"]
+   160→
+   161→const SCOPE_LABELS: Record<string, string> = {
+   162→  quick: "Quick crawl",
+   163→  landing: "Landings",
+   164→  movie: "Movies",
+   165→  series: "Series",
+   166→  channel: "Channels",
+   167→  category: "Categories",
+   168→}
+   169→
+   170→// ---------- scan comparability (spec Part 11) ----------
+   171→
+   172→/**
+   173→ * "Improved/up from" labels ONLY when both scans are complete, carry an
+   174→ * explicit scope marker, and the scope markers match. Anything else returns
+   175→ * null → the UI shows no comparison at all.
+   176→ */
+   177→export function comparableDelta(now: Scan, prev?: Scan): string | undefined {
+   178→  if (!prev) return undefined
+   179→  if (prev.status !== "complete" || now.status !== "complete") return undefined
+   180→  const sNow = now.counts?.scope
+   181→  const sPrev = prev.counts?.scope
+   182→  if (!sNow || !sPrev || sNow !== sPrev) return undefined
+   183→  const parts: string[] = []
+   184→  for (const sev of SEVERITIES) {
+   185→    const a = now.counts?.[sev] ?? 0
+   186→    const b = prev.counts?.[sev] ?? 0
+   187→    if (a !== b) parts.push(`${sev} ${a < b ? "↓" : "↑"}${Math.abs(a - b)}`)
+   188→  }
+   189→  return parts.length ? `vs previous same-scope scan: ${parts.join(", ")}` : "same as previous same-scope scan"
+   190→}
+   191→
+   192→// ---------- main component ----------
+   193→
+   194→export function ViewSeo() {
+   195→  const session = useAdminSession()
+   196→  const role: AdminRole | null = session.role
+   197→  const [tab, setTab] = useState<TabKey>("audit")
+   198→
+   199→  const [scanning, setScanning] = useState(false)
+   200→  const [lastScan, setLastScan] = useState<QuickScanResponse | null>(null)
+   201→  const [persisted, setPersisted] = useState<boolean | null>(null)
+   202→  const [scanHistory, setScanHistory] = useState<Scan[] | null>(null)
+   203→  const [storeUnavailable, setStoreUnavailable] = useState<string | null>(null)
+   204→
+   205→  // batch state
+   206→  const [batchScope, setBatchScope] = useState<string>("")
+   207→  const [batchRunning, setBatchRunning] = useState(false)
+   208→  const [stopRequested, setStopRequested] = useState(false)
+   209→  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number; issues: number; counts: Record<Severity, number> } | null>(null)
+   210→  const [batchIssues, setBatchIssues] = useState<Issue[]>([])
+   211→  const [batchPersisted, setBatchPersisted] = useState<boolean | null>(null)
+   212→
+   213→  const [psi, setPsi] = useState<PsiData | null>(null)
+   214→  const [psiUrl, setPsiUrl] = useState("")
+   215→  const [psiStrategy, setPsiStrategy] = useState<"mobile" | "desktop">("mobile")
+   216→  const [psiBusy, setPsiBusy] = useState(false)
+   217→
+   218→  // Page SEO Audit Results table state (spec Part 4)
+   219→  const [batchPages, setBatchPages] = useState<PageRow[]>([])
+   220→  const [pageFilter, setPageFilter] = useState("")
+   221→  const [pageStatusFilter, setPageStatusFilter] = useState<PageStatus | "all">("all")
+   222→  const [pageTypeFilter, setPageTypeFilter] = useState("")
+   223→  const [auditPage, setAuditPage] = useState(1)
+   224→  const [auditPageSize, setAuditPageSize] = useState(25)
+   225→  const [expandedPage, setExpandedPage] = useState<string | null>(null)
+   226→  const [overridesCount, setOverridesCount] = useState<number | null>(null)
+   227→
+   228→  const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all")
+   229→  const issuesRef = useRef<HTMLDivElement>(null)
+   230→  const stopRef = useRef(false)
+   231→
+   232→  // handle OAuth return: #/admin/seo?gsc=ok|error&reason=...
+   233→  useEffect(() => {
+   234→    const h = window.location.hash
+   235→    const qIndex = h.indexOf("?")
+   236→    if (qIndex === -1) return
+   237→    const sp = new URLSearchParams(h.slice(qIndex + 1))
+   238→    const gsc = sp.get("gsc")
+   239→    if (!gsc) return
+   240→    if (gsc === "ok") toast.success("Google Search Console connected")
+   241→    else if (gsc === "denied") toast.error("Google consent was dismissed — connection not made")
+   242→    else if (gsc === "error") toast.error(`GSC connection failed: ${sp.get("reason") ?? "unknown"}`)
+   243→    window.history.replaceState(null, "", `${window.location.pathname}#/admin/seo`)
+   244→    window.dispatchEvent(new HashChangeEvent("hashchange"))
+   245→  }, [])
+   246→
+   247→  const handle401 = () => {
+   248→    toast.error("Session no longer authorized — sign in again")
+   249→    session.refresh()
+   250→  }
+   251→
+   252→  const loadHistory = useCallback(
+   253→    async () => {
+   254→      try {
+   255→        const res = await adminFetch("/api/admin/seo/scans")
+   256→        if (res.status === 401 || res.status === 403) return handle401()
+   257→        const data = (await res.json()) as { available?: boolean; reason?: string; scans?: Scan[] }
+   258→        if (data.available === false) setStoreUnavailable(data.reason ?? "storage unavailable")
+   259→        setScanHistory(data.scans ?? [])
+   260→      } catch {
+   261→        setScanHistory([])
+   262→        toast.error("Could not load scan history")
+   263→      }
+   264→    },
+   265→    // handle401 closes over session.refresh (stable); history loads are read-only
+   266→    []
+   267→  )
+   268→
+   269→  const authEffectRan = useRef(false)
+   270→  useEffect(() => {
+   271→    if (session.state !== "ready" || authEffectRan.current) return
+   272→    authEffectRan.current = true
+   273→    queueMicrotask(() => {
+   274→      void loadHistory()
+   275→      // manual override count from real rows (spec Part 2 summary cards)
+   276→      void (async () => {
+   277→        try {
+   278→          const res = await adminFetch("/api/admin/seo/metadata?page=1&pageSize=10")
+   279→          if (!res.ok) return
+   280→          const d = (await res.json()) as { summary?: { bySource?: Record<string, number> } }
+   281→          const bs = d.summary?.bySource ?? {}
+   282→          setOverridesCount((bs["manual"] ?? 0) + (bs["partial-override"] ?? 0))
+   283→        } catch {
+   284→          /* count stays unknown — card shows — */
+   285→        }
+   286→      })()
+   287→    })
+   288→  }, [session.state, loadHistory])
+   289→
+   290→  // ---------- quick audit ----------
+   291→  const runAudit = async () => {
+   292→    setScanning(true)
+   293→    setSeverityFilter("all")
+   294→    setBatchPages([])
+   295→    try {
+   296→      const res = await adminFetch("/api/admin/seo/scan", { method: "POST", body: "{}" })
+   297→      if (res.status === 401) return handle401()
+   298→      if (res.status === 429) {
+   299→        const d = (await res.json()) as { error?: string }
+   300→        toast.error(d.error ?? "Rate limited")
+   301→        return
+   302→      }
+   303→      if (!res.ok) {
+   304→        const d = (await res.json().catch(() => ({}))) as { error?: string }
+   305→        toast.error(d.error ?? "Scan failed")
+   306→        return
+   307→      }
+   308→      const data = (await res.json()) as QuickScanResponse
+   309→      setLastScan(data)
+   310→      setPersisted(data.persisted)
+   311→      setBatchScope("")
+   312→      setBatchProgress(null)
+   313→      setBatchIssues([])
+   314→      setPsiUrl(data.result.pages[0]?.url ?? "")
+   315→      toast.success(
+   316→        `Scan complete — ${data.result.pages.length} URL(s), ${data.result.issues.length} issue(s)` +
+   317→          (data.result.truncated ? " (truncated at page limit)" : "")
+   318→      )
+   319→      if (data.persisted) void loadHistory()
+   320→    } catch {
+   321→      toast.error("Scan request failed")
+   322→    } finally {
+   323→      setScanning(false)
+   324→    }
+   325→  }
+   326→
+   327→  // ---------- resumable scope audit ----------
+   328→  const runBatchAudit = async () => {
+   329→    if (!batchScope) return
+   330→    stopRef.current = false
+   331→    setStopRequested(false)
+   332→    setBatchRunning(true)
+   333→    setBatchIssues([])
+   334→    setBatchPages([])
+   335→    setBatchProgress({ done: 0, total: 0, issues: 0, counts: { high: 0, medium: 0, low: 0 } })
+   336→    setSeverityFilter("all")
+   337→
+   338→    let sessionId: string | undefined
+   339→    let offset = 0
+   340→    let total = 0
+   341→    const counts = { high: 0, medium: 0, low: 0 }
+   342→    let issuesTotal = 0
+   343→    let pagesTotal = 0
+   344→    let persistedAll = true
+   345→    let storeNote: string | null = null
+   346→
+   347→    try {
+   348→      while (true) {
+   349→        if (stopRef.current) {
+   350→          toast.info(`Stopped after ${pagesTotal} URLs — progress is saved; resume with the same scope.`)
+   351→          break
+   352→        }
+   353→        const body: Record<string, unknown> = {
+   354→          scope: "inventory",
+   355→          pageType: batchScope === "landing" ? "landing" : batchScope,
+   356→          offset,
+   357→          maxPages: 20,
+   358→        }
+   359→        if (sessionId) body.sessionId = sessionId
+   360→        const res = await adminFetch("/api/admin/seo/scan", {
+   361→          method: "POST",
+   362→          headers: { "content-type": "application/json" },
+   363→          body: JSON.stringify(body),
+   364→        })
+   365→        if (res.status === 401) return handle401()
+   366→        if (!res.ok) {
+   367→          const d = (await res.json().catch(() => ({}))) as { error?: string }
+   368→          toast.error(d.error ?? "Batch failed")
+   369→          break
+   370→        }
+   371→        const data = (await res.json()) as BatchScanResponse
+   372→        sessionId = data.sessionId
+   373→        total = data.totalUrls
+   374→        offset = data.nextOffset
+   375→        pagesTotal += data.pages.length
+   376→        issuesTotal += data.issues.length
+   377→        counts.high += data.counts.high
+   378→        counts.medium += data.counts.medium
+   379→        counts.low += data.counts.low
+   380→        setBatchIssues((prev) => [...prev, ...data.issues])
+   381→        setBatchPages((prev) => [...prev, ...data.pages])
+   382→        setBatchProgress({ done: offset, total, issues: issuesTotal, counts: { ...counts } })
+   383→        if (data.persisted === false) {
+   384→          persistedAll = false
+   385→          storeNote = data.persistenceHint ?? null
+   386→        }
+   387→        if (data.done) {
+   388→          if (data.duplicateIssues && data.duplicateIssues.length > 0) {
+   389→            setBatchIssues((prev) => [...prev, ...data.duplicateIssues!])
+   390→          }
+   391→          toast.success(
+   392→            `Scope audit complete — ${offset}/${total} URLs, ${issuesTotal + (data.duplicateIssues?.length ?? 0)} issue(s)`
+   393→          )
+   394→          break
+   395→        }
+   396→      }
+   397→      setBatchPersisted(persistedAll)
+   398→      if (!persistedAll && storeNote) toast.error("Batch not persisted — " + storeNote)
+   399→      if (persistedAll) void loadHistory()
+   400→    } catch {
+   401→      toast.error("Batch scan request failed — progress up to the last saved batch is kept; resume anytime")
+   402→    } finally {
+   403→      setBatchRunning(false)
+   404→    }
+   405→  }
+   406→
+   407→  const stopBatch = () => {
+   408→    stopRef.current = true
+   409→    setStopRequested(true)
+   410→  }
+   411→
+   412→  // ---------- PageSpeed ----------
+   413→  const runPsi = async () => {
+   414→    setPsiBusy(true)
+   415→    setPsi(null)
+   416→    try {
+   417→      const res = await adminFetch("/api/admin/seo/pagespeed", {
+   418→        method: "POST",
+   419→        headers: { "content-type": "application/json" },
+   420→        body: JSON.stringify({ url: psiUrl || undefined, strategy: psiStrategy }),
+   421→      })
+   422→      if (res.status === 401) return handle401()
+   423→      const data = (await res.json()) as PsiData
+   424→      setPsi(data)
+   425→      if (!data.available) toast.error(`PageSpeed: ${data.reason}`)
+   426→    } catch {
+   427→      toast.error("PageSpeed request failed")
+   428→    } finally {
+   429→      setPsiBusy(false)
+   430→    }
+   431→  }
+   432→
+   433→  // ---------- CSV export (real results only) ----------
+   434→  const exportCsv = () => {
+   435→    const isBatch = batchScope && !batchRunning ? true : false
+   436→    const issues: Issue[] = isBatch ? batchIssues : lastScan?.result.issues ?? []
+   437→    const scopeLabel = isBatch ? SCOPE_LABELS[batchScope] ?? batchScope : "quick-crawl"
+   438→    if (issues.length === 0) {
+   439→      toast.error("Nothing to export yet — run an audit first")
+   440→      return
+   441→    }
+   442→    const esc = (s: unknown) => `"${String(s ?? "").replace(/"/g, '""')}"`
+   443→    const rows = [
+   444→      ["severity", "category", "check", "url", "detail", "fix", "scope"].join(","),
+   445→      ...issues.map((i) => [i.severity, i.category, i.check, i.url, i.detail, i.fix, scopeLabel].map(esc).join(",")),
+   446→    ]
+   447→    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" })
+   448→    const a = document.createElement("a")
+   449→    a.href = URL.createObjectURL(blob)
+   450→    a.download = `streamplay-seo-issues-${scopeLabel.replace(/\W+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`
+   451→    a.click()
+   452→    URL.revokeObjectURL(a.href)
+   453→    toast.success(`Exported ${issues.length} issues to CSV (no credentials included)`)
+   454→  }
+   455→
+   456→  const refreshData = async () => {
+   457→    await loadHistory()
+   458→    toast.success("Data refreshed from sources")
+   459→  }
+   460→
+   461→  // Re-run = repeat the last real scan with the same scope (spec Part 2 actions)
+   462→  const rerunAudit = async () => {
+   463→    if (hasBatch || batchScope) {
+   464→      await runBatchAudit()
+   465→    } else {
+   466→      await runAudit()
+   467→    }
+   468→  }
+   469→
+   470→  const hasBatch = batchScope !== "" && batchProgress !== null
+   471→  const activeIssues: Issue[] = hasBatch || batchRunning ? batchIssues : lastScan?.result.issues ?? []
+   472→  const activeCounts = hasBatch || batchRunning ? batchProgress?.counts ?? { high: 0, medium: 0, low: 0 } : lastScan?.result.counts
+   473→  const issues = activeIssues.filter((i) => severityFilter === "all" || i.severity === severityFilter)
+   474→
+   475→  // ---------- real per-page audit results + internal score (spec Parts 2 & 4) ----------
+   476→  const activePages: PageRow[] = hasBatch || batchRunning ? batchPages : lastScan?.result.pages ?? []
+   477→  const pageIssuesByUrl = useMemo(() => {
+   478→    const m = new Map<string, Issue[]>()
+   479→    for (const i of activeIssues) {
+   480→      // duplicate/cross-page issues list several URLs joined by " | " — attach to each
+   481→      for (const u of i.url.split(" | ")) {
+   482→        const arr = m.get(u) ?? []
+   483→        arr.push(i)
+   484→        m.set(u, arr)
+   485→      }
+   486→    }
+   487→    return m
+   488→  }, [activeIssues])
+   489→
+   490→  const pageTypeOf = (url: string): string => {
+   491→    try {
+   492→      const p = new URL(url).pathname
+   493→      if (p === "/") return "home"
+   494→      if (p === "/movies/") return "movies landing"
+   495→      if (p === "/webseries/") return "series landing"
+   496→      if (p === "/live-tv/") return "live-tv landing"
+   497→      if (/^\/movies\//.test(p)) return "movie"
+   498→      if (/^\/webseries\//.test(p)) return "series"
+   499→      if (/^\/live-tv\//.test(p)) return "channel"
+   500→      if (p === "/browse/" || p.startsWith("/browse")) return "browse"
+   501→      if (p === "/plans/" || p === "/devices/") return "landing"
+   502→      return "static"
+   503→    } catch {
+   504→      return "other"
+   505→    }
+   506→  }
+   507→
+   508→  const siteScore = useMemo(() => {
+   509→    if (activePages.length === 0) return null
+   510→    return computeSiteScore(
+   511→      activePages.map((p) => ({
+   512→        url: p.url,
+   513→        status: p.status,
+   514→        // checks completed = the page returned 200 AND parseable HTML was extracted
+   515→        checksCompleted: p.status === 200 && (p.title_len > 0 || p.canonical !== "" || p.h1_count > 0),
+   516→        indexable: p.indexable,
+   517→      })),
+   518→      activeIssues.map((i) => ({ severity: i.severity, url: i.url.split(" | ")[0] })),
+   519→      { computedAt: lastScan?.result.finishedAt }
+   520→    )
+   521→  }, [activePages, activeIssues, lastScan])
+   522→
+   523→  const filteredPages = useMemo(() => {
+   524→    const q = pageFilter.trim().toLowerCase()
+   525→    return activePages
+   526→      .map((p) => {
+   527→        const iss = pageIssuesByUrl.get(p.url) ?? []
+   528→        const status: PageStatus = iss.some((i) => i.severity === "high") ? "error" : iss.some((i) => i.severity === "medium") ? "warning" : "pass"
+   529→        return { p, iss, status, type: pageTypeOf(p.url) }
+   530→      })
+   531→      .filter(({ p, status, type }) => {
+   532→        if (pageStatusFilter !== "all" && status !== pageStatusFilter) return false
+   533→        if (pageTypeFilter && type !== pageTypeFilter) return false
+   534→        if (q && !(p.url.toLowerCase().includes(q) || p.title.toLowerCase().includes(q))) return false
+   535→        return true
+   536→      })
+   537→  }, [activePages, pageIssuesByUrl, pageFilter, pageStatusFilter, pageTypeFilter])
+   538→
+   539→  const auditTotalPages = Math.max(1, Math.ceil(filteredPages.length / auditPageSize))
+   540→  const auditPageClamped = Math.min(auditPage, auditTotalPages)
+   541→  const auditRows = filteredPages.slice((auditPageClamped - 1) * auditPageSize, auditPageClamped * auditPageSize)
+   542→  const auditTypes = useMemo(() => [...new Set(activePages.map((p) => pageTypeOf(p.url)))].sort(), [activePages])
+   543→
+   544→  // comparable-only delta labels
+   545→  const currentAsScan: Scan | undefined = useMemo(() => {
+   546→    if (lastScan && !hasBatch && !batchRunning) {
+   547→      return {
+   548→        id: lastScan.scanId ?? "unpersisted",
+   549→        origin: lastScan.origin,
+   550→        started_at: lastScan.result.startedAt,
+   551→        finished_at: lastScan.result.finishedAt,
+   552→        status: "complete",
+   553→        duration_ms: 0,
+   554→        pages_crawled: lastScan.result.pages.length,
+   555→        truncated: lastScan.result.truncated,
+   556→        counts: { ...lastScan.result.counts, scope: "quick" },
+   557→        robots_found: lastScan.result.robots.found,
+   558→        sitemap_found: lastScan.result.sitemap.found,
+   559→      }
+   560→    }
+   561→    return undefined
+   562→  }, [lastScan, hasBatch, batchRunning])
+   563→  const prevStored = scanHistory?.find((s) => s.status === "complete")
+   564→  const deltaLabel = currentAsScan ? comparableDelta(currentAsScan, prevStored) : undefined
+   565→
+   566→  const lastScanTime = lastScan?.result.finishedAt ?? lastScan?.result.startedAt
+   567→
+   568→  // ---- login gate ----
+   569→  if (session.state !== "ready") {
+   570→    return (
+   571→      <AdminLogin
+   572→        state={session.state}
+   573→        email={session.email}
+   574→        onSignedIn={session.refresh}
+   575→        onSignOut={session.signOut}
+   576→      />
+   577→    )
+   578→  }
+   579→
+   580→  // ---- panel ----
+   581→  return (
+   582→    <div className="mx-auto max-w-7xl px-5 pb-10 pt-24 md:px-8">
+   583→      {/* header (spec Part 2) */}
+   584→      <p className="mb-1 text-[11px] text-white/40">Admin <span className="mx-1">/</span> Growth &amp; SEO <span className="mx-1">/</span> <span className="text-white/70">SEO Center</span></p>
+   585→      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+   586→        <div>
+   587→          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+   588→            <Gauge className="h-6 w-6 text-[#ff567a]" /> SEO Center
+   589→          </h1>
+   590→          <p className="mt-1 text-sm text-muted-foreground">
+   591→            Live technical crawl, page metadata manager and Search Console data — real responses only, never estimated.
+   592→          </p>
+   593→          <p className="mt-0.5 text-[11px] text-white/35">
+   594→            {lastScanTime
+   595→              ? `Last scan ${fmtTime(lastScanTime)} · source: self-origin crawl${lastScan?.result.truncated ? " · page limit reached" : ""}${lastScan?.registryEligible != null ? ` · coverage: ${lastScan.result.pages.length}/${lastScan.registryEligible} eligible routes` : ""}`
+   596→              : "No scan yet on this session — stored scans are listed under Scan history."}
+   597→          </p>
+   598→        </div>
+   599→        <div className="flex flex-wrap gap-2">
+   600→          <Button variant="outline" onClick={rerunAudit} disabled={scanning || batchRunning} className="rounded-full border-white/15 bg-white/5 hover:bg-white/10">
+   601→            <Play className="mr-1 h-4 w-4" /> {hasBatch ? "Re-run scoped audit" : "Re-run audit"}
+   602→          </Button>
+   603→          <Button variant="outline" onClick={() => issuesRef.current?.scrollIntoView({ behavior: "smooth" })} className="rounded-full border-white/15 bg-white/5 hover:bg-white/10">
+   604→            <ListChecks className="mr-1 h-4 w-4" /> View issues
+   605→          </Button>
+   606→          <Button variant="outline" onClick={refreshData} className="rounded-full border-white/15 bg-white/5 hover:bg-white/10">
+   607→            <RefreshCw className="mr-1 h-4 w-4" /> Refresh data
+   608→          </Button>
+   609→          <Button variant="ghost" onClick={() => navigate("#/admin/streams")} className="rounded-full text-white/70 hover:text-white">
+   610→            <ArrowLeft className="mr-1 h-4 w-4" /> Stream admin
+   611→          </Button>
+   612→        </div>
+   613→      </div>
+   614→
+   615→      {/* tabs */}
+   616→      <div className="mb-5 flex gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1">
+   617→        {(
+   618→          [
+   619→            ["audit", "Audit"],
+   620→            ["metadata", "Metadata"],
+   621→            ["gsc", "Search Console"],
+   622→          ] as const
+   623→        ).map(([key, label]) => (
+   624→          <button
+   625→            key={key}
+   626→            onClick={() => setTab(key)}
+   627→            className={cn(
+   628→              "flex-1 rounded-full px-4 py-2 text-[13px] font-medium transition-colors",
+   629→              tab === key ? "bg-[#f0093a] text-white" : "text-white/60 hover:text-white"
+   630→            )}
+   631→          >
+   632→            {label}
+   633→          </button>
+   634→        ))}
+   635→      </div>
+   636→
+   637→      {tab === "metadata" && <MetadataPanel />}
+   638→      {tab === "gsc" && <GscPanel role={role} />}
+   639→
+   640→      {tab === "audit" && (
+   641→        <div>
+   642→          {storeUnavailable && (
+   643→            <Note tone="warn" icon={<Info className="h-4 w-4 flex-none" />}>
+   644→              Scan storage unavailable: {storeUnavailable}. Audits still run and display, but history/comparison is
+   645→              disabled. Run <code className="font-mono text-[11px]">supabase/schema-seo.sql</code> in the Supabase SQL
+   646→              Editor to enable storage.
+   647→            </Note>
+   648→          )}
+   649→          {persisted === false && lastScan && (
+   650→            <Note tone="warn" icon={<Info className="h-4 w-4 flex-none" />}>
+   651→              {lastScan.persistenceHint ?? "This scan was not persisted."}
+   652→            </Note>
+   653→          )}
+   654→
+   655→          {/* action bar */}
+   656→          <div className="mb-4 flex flex-wrap items-center gap-2">
+   657→            <Button onClick={runAudit} disabled={scanning || batchRunning} className="rounded-full bg-[#f0093a] px-5 hover:bg-[#d30734] disabled:opacity-50">
+   658→              {scanning ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
+   659→              {scanning ? "Crawling…" : "Run Quick Audit"}
+   660→            </Button>
+   661→            <select
+   662→              value={batchScope}
+   663→              onChange={(e) => setBatchScope(e.target.value)}
+   664→              disabled={batchRunning}
+   665→              className="h-9 rounded-full border border-white/15 bg-white/5 px-3 text-[12px] text-white/80"
+   666→              aria-label="Audit scope"
+   667→            >
+   668→              <option value="" className="bg-[#16181f]">Scoped audit — pick page type…</option>
+   669→              {["landing", "movie", "series", "channel", "category"].map((t) => (
+   670→                <option key={t} value={t} className="bg-[#16181f]">
+   671→                  {SCOPE_LABELS[t]}
+   672→                </option>
+   673→              ))}
+   674→            </select>
+   675→            <Button
+   676→              onClick={batchRunning ? stopBatch : runBatchAudit}
+   677→              disabled={!batchScope && !batchRunning}
+   678→              variant="outline"
+   679→              className="rounded-full border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-40"
+   680→            >
+   681→              {batchRunning ? (
+   682→                <>
+   683→                  <Square className="mr-2 h-3.5 w-3.5" /> Stop
+   684→                </>
+   685→              ) : (
+   686→                <>
+   687→                  <Timer className="mr-2 h-3.5 w-3.5" /> Run Scoped Audit
+   688→                </>
+   689→              )}
+   690→            </Button>
+   691→            <Button onClick={refreshData} variant="outline" className="rounded-full border-white/15 bg-white/5 hover:bg-white/10">
+   692→              <RefreshCw className="mr-2 h-4 w-4" /> Refresh Data
+   693→            </Button>
+   694→            <Button
+   695→              onClick={() => issuesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+   696→              variant="outline"
+   697→              className="rounded-full border-white/15 bg-white/5 hover:bg-white/10"
+   698→            >
+   699→              <ListChecks className="mr-2 h-4 w-4" /> View Issues
+   700→            </Button>
+   701→            <Button onClick={exportCsv} variant="outline" className="rounded-full border-white/15 bg-white/5 hover:bg-white/10">
+   702→              <Download className="mr-2 h-4 w-4" /> Export CSV
+   703→            </Button>
+   704→          </div>
+   705→
+   706→          {batchRunning && batchProgress && (
+   707→            <Note tone="info" icon={<RefreshCw className="h-4 w-4 flex-none animate-spin" />}>
+   708→              Scoped audit in progress — {batchProgress.done}
+   709→              {batchProgress.total ? ` / ${batchProgress.total}` : ""} URLs audited, {batchProgress.issues} issues so
+   710→              far. Large scopes run as resumable batches; stopping keeps saved progress.
+   711→              {stopRequested && " (stopping after the current batch…)"}
+   712→            </Note>
+   713→          )}
+   714→          {batchPersisted === false && (
+   715→            <Note tone="warn" icon={<Info className="h-4 w-4 flex-none" />}>
+   716→              Batch results were not persisted (storage unavailable) — history and duplicates are disabled for this run.
+   717→            </Note>
+   718→          )}
+   719→
+   720→          {/* summary cards (spec Part 2: score, pages, pass/warning/error, overrides) */}
+   721→          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+   722→            <StatCard
+   723→              label="SEO score (internal)"
+   724→              value={siteScore?.score != null ? String(siteScore.score) : "—"}
+   725→              sub={
+   726→                siteScore
+   727→                  ? `${siteScore.eligiblePages} eligible · ${siteScore.excludedPages} excluded`
+   728→                  : "calculated after a scan"
+   729→              }
+   730→              tone={siteScore?.score == null ? "neutral" : siteScore.score >= 80 ? "good" : siteScore.score >= 50 ? "warn" : "bad"}
+   731→            />
+   732→            <StatCard
+   733→              label="Pages audited"
+   734→              value={batchRunning || hasBatch ? String(batchProgress?.done ?? 0) : lastScan ? String(lastScan.result.pages.length) : "—"}
+   735→              sub={
+   736→                batchRunning || hasBatch
+   737→                  ? batchProgress?.total
+   738→                    ? `of ${batchProgress.total} eligible · ${SCOPE_LABELS[batchScope] ?? batchScope}`
+   739→                    : "scope audit running"
+   740→                  : lastScan
+   741→                    ? lastScan.result.truncated
+   742→                      ? "page limit reached"
+   743→                      : "quick crawl"
+   744→                    : "run an audit"
+   745→              }
+   746→            />
+   747→            <StatCard
+   748→              label="Pass"
+   749→              value={siteScore ? String(siteScore.pass) : "—"}
+   750→              tone={siteScore && siteScore.pass > 0 ? "good" : "neutral"}
+   751→            />
+   752→            <StatCard
+   753→              label="Warning (pages)"
+   754→              value={siteScore ? String(siteScore.warning) : "—"}
+   755→              tone={siteScore && siteScore.warning > 0 ? "warn" : "neutral"}
+   756→            />
+   757→            <StatCard
+   758→              label="Error (pages)"
+   759→              value={siteScore ? String(siteScore.error) : "—"}
+   760→              tone={siteScore && siteScore.error > 0 ? "bad" : siteScore ? "good" : "neutral"}
+   761→            />
+   762→            <StatCard
+   763→              label="Manual overrides"
+   764→              value={overridesCount != null ? String(overridesCount) : "—"}
+   765→              sub="rows in seo_metadata_overrides"
+   766→            />
+   767→          </div>
+   768→
+   769→          {/* score formula + weights — fully documented, internal guidance only */}
+   770→          {siteScore && (
+   771→            <details className="mb-6 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-[12px] text-white/60">
+   772→              <summary className="cursor-pointer text-[12px] font-semibold text-white/75">
+   773→                How the SEO score is calculated (internal guidance — not a Google ranking score)
+   774→              </summary>
+   775→              <div className="mt-2 space-y-1.5 leading-relaxed">
+   776→                <p><span className="text-white/40">Formula:</span> <code className="font-mono text-[11px] text-white/80">{siteScore.formula}</code></p>
+   777→                <p><span className="text-white/40">Weights:</span> high −20 · medium −5 · low −2 · page floor 0 · site score = mean of eligible pages</p>
+   778→                <p><span className="text-white/40">Eligible pages:</span> crawled pages whose checks completed (HTTP 200 + parseable HTML). Excluded: {siteScore.excludedPages === 0 ? "none" : siteScore.excluded.map((e) => `${new URL(e.url).pathname} (${e.reason})`).join(", ")}</p>
+   779→                <p><span className="text-white/40">Computed at:</span> {fmtTime(siteScore.computedAt)} — recalculated after every completed scan from the real responses.</p>
+   780→                <p className="text-white/35">Display bands (≥80 healthy, 50–79 needs work, &lt;50 critical) are internal guidance only and are never presented as a Google metric.</p>
+   781→              </div>
+   782→            </details>
+   783→          )}
+   784→
+   785→          {/* Sitemap Center (spec Part 3 & 10) — live fetch evidence + coverage */}
+   786→          {lastScan && !batchRunning && !hasBatch && (
+   787→            <div className="mb-6 grid gap-3 md:grid-cols-2">
+   788→              <Card>
+   789→                <CardTitle icon={<Search className="h-4 w-4" />} label="robots.txt" source="live fetch" time={lastScanTime} />
+   790→                <div className="space-y-1 text-[13px] text-white/80">
+   791→                  <p className="flex items-start gap-2">
+   792→                    {lastScan.result.robots.found ? (
+   793→                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-emerald-400" />
+   794→                    ) : (
+   795→                      <CircleAlert className="mt-0.5 h-4 w-4 flex-none text-[#ff688d]" />
+   796→                    )}
+   797→                    <span>
+   798→                      HTTP {lastScan.result.robots.httpStatus ?? "—"}
+   799→                      {lastScan.result.robots.fetchMs != null ? ` · ${lastScan.result.robots.fetchMs}ms` : ""}
+   800→                      {lastScan.result.robots.sha256 ? ` · sha256 ${lastScan.result.robots.sha256.slice(0, 12)}…` : ""}
+   801→                      {lastScan.result.robots.found ? " · found" : " · could not be fetched"}
+   802→                    </span>
+   803→                  </p>
+   804→                  <p className="pl-6 text-[12px] text-white/60">
+   805→                    Sitemap directives:{" "}
+   806→                    {lastScan.result.robots.sitemapDirectives.length > 0 ? (
+   807→                      lastScan.result.robots.sitemapDirectives.map((s) => (
+   808→                        <span key={s} className="mr-1 break-all font-mono text-[11px] text-[#8ab4f8]">
+   809→                          {s}
+   810→                        </span>
+   811→                      ))
+   812→                    ) : (
+   813→                      <span className="text-[#f7bd63]">none — add a &quot;Sitemap:&quot; line</span>
+   814→                    )}
+   815→                  </p>
+   816→                  {lastScan.result.robots.blocksEverything && (
+   817→                    <p className="pl-6 text-[12px] text-[#ff688d]">A blanket Disallow blocks all crawlers.</p>
+   818→                  )}
+   819→                </div>
+   820→              </Card>
+   821→              <Card>
+   822→                <CardTitle icon={<ListChecks className="h-4 w-4" />} label="sitemap.xml" source="live fetch" time={lastScanTime} />
+   823→                <div className="space-y-1 text-[13px] text-white/80">
+   824→                  <p className="flex items-start gap-2">
+   825→                    {lastScan.result.sitemap.found ? (
+   826→                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-emerald-400" />
+   827→                    ) : (
+   828→                      <CircleAlert className="mt-0.5 h-4 w-4 flex-none text-[#ff688d]" />
+   829→                    )}
+   830→                    <span>
+   831→                      HTTP {lastScan.result.sitemap.httpStatus ?? "—"}
+   832→                      {lastScan.result.sitemap.contentType ? ` · ${lastScan.result.sitemap.contentType.split(";")[0]}` : ""}
+   833→                      {lastScan.result.sitemap.bytes != null ? ` · ${(lastScan.result.sitemap.bytes / 1024).toFixed(1)} KB` : ""}
+   834→                      {lastScan.result.sitemap.fetchMs != null ? ` · ${lastScan.result.sitemap.fetchMs}ms` : ""}
+   835→                      {" · "}
+   836→                      {lastScan.result.sitemap.urlCount} URL(s)
+   837→                    </span>
+   838→                  </p>
+   839→                  {(lastScan.result.sitemap.lastmodSample?.length ?? 0) > 0 && (
+   840→                    <p className="pl-6 text-[11px] text-white/45">
+   841→                      lastmod sample: {lastScan.result.sitemap.lastmodSample!.join(" · ")} (only URLs that declare one)
+   842→                    </p>
+   843→                  )}
+   844→                  {lastScan.registryEligible != null && (
+   845→                    <p className="pl-6 text-[11px] text-white/45">
+   846→                      Coverage: sitemap {lastScan.result.sitemap.urlCount} vs eligible canonical routes{" "}
+   847→                      {lastScan.registryEligible} vs audited {lastScan.result.pages.length}
+   848→                      {lastScan.result.pages.length > 0 && lastScan.registryEligible > 0
+   849→                        ? ` · audited coverage ${(Math.min(100, (lastScan.result.pages.length / lastScan.registryEligible) * 100)).toFixed(1)}%`
+   850→                        : ""}
+   851→                    </p>
+   852→                  )}
+   853→                </div>
+   854→              </Card>
+   855→            </div>
+   856→          )}
+   857→
+   858→          {/* Page SEO Audit Results — every audited page (spec Part 4) */}
+   859→          <div className="mb-6">
+   860→            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+   861→              <div>
+   862→                <h2 className="text-lg font-bold">Page SEO Audit Results</h2>
+   863→                <p className="text-[11px] text-white/40">
+   864→                  {activePages.length > 0
+   865→                    ? `${activePages.length} page(s) from the ${batchRunning || hasBatch ? `${SCOPE_LABELS[batchScope] ?? batchScope} audit` : "quick crawl"} — every audited page appears here.`
+   866→                    : "Not audited yet — rows appear after a real scan."}
+   867→                </p>
+   868→              </div>
+   869→              {activePages.length > 0 && (
+   870→                <div className="flex flex-wrap items-center gap-2">
+   871→                  <Input
+   872→                    value={pageFilter}
+   873→                    onChange={(e) => {
+   874→                      setPageFilter(e.target.value)
+   875→                      setAuditPage(1)
+   876→                    }}
+   877→                    placeholder="Filter by URL or title…"
+   878→                    className="h-8 w-56 rounded-full border-white/10 bg-white/5 text-[12px]"
+   879→                    aria-label="Filter audit pages"
+   880→                  />
+   881→                  <select
+   882→                    value={pageStatusFilter}
+   883→                    onChange={(e) => {
+   884→                      setPageStatusFilter(e.target.value as PageStatus | "all")
+   885→                      setAuditPage(1)
+   886→                    }}
+   887→                    className="h-8 rounded-full border border-white/10 bg-white/5 px-2 text-[12px] text-white/80"
+   888→                    aria-label="Filter by status"
+   889→                  >
+   890→                    <option value="all" className="bg-[#16181f]">All statuses</option>
+   891→                    <option value="pass" className="bg-[#16181f]">Pass</option>
+   892→                    <option value="warning" className="bg-[#16181f]">Warning</option>
+   893→                    <option value="error" className="bg-[#16181f]">Error</option>
+   894→                  </select>
+   895→                  <select
+   896→                    value={pageTypeFilter}
+   897→                    onChange={(e) => {
+   898→                      setPageTypeFilter(e.target.value)
+   899→                      setAuditPage(1)
+   900→                    }}
+   901→                    className="h-8 rounded-full border border-white/10 bg-white/5 px-2 text-[12px] text-white/80"
+   902→                    aria-label="Filter by page type"
+   903→                  >
+   904→                    <option value="" className="bg-[#16181f]">All types</option>
+   905→                    {auditTypes.map((t) => (
+   906→                      <option key={t} value={t} className="bg-[#16181f]">{t}</option>
+   907→                    ))}
+   908→                  </select>
+   909→                  <select
+   910→                    value={auditPageSize}
+   911→                    onChange={(e) => {
+   912→                      setAuditPageSize(Number(e.target.value))
+   913→                      setAuditPage(1)
+   914→                    }}
+   915→                    className="h-8 rounded-full border border-white/10 bg-white/5 px-2 text-[12px] text-white/80"
+   916→                    aria-label="Rows per page"
+   917→                  >
+   918→                    {[25, 50, 100].map((n) => (
+   919→                      <option key={n} value={n} className="bg-[#16181f]">{n} / page</option>
+   920→                    ))}
+   921→                  </select>
+   922→                </div>
+   923→              )}
+   924→            </div>
+   925→
+   926→            {activePages.length === 0 ? (
+   927→              <Card>
+   928→                <p className="py-6 text-center text-sm text-white/50">
+   929→                  Not audited — run the quick audit or a scoped audit to crawl real pages and list them here.
+   930→                </p>
+   931→              </Card>
+   932→            ) : filteredPages.length === 0 ? (
+   933→              <Card>
+   934→                <p className="py-6 text-center text-sm text-white/50">No pages match the current filters.</p>
+   935→              </Card>
+   936→            ) : (
+   937→              <Card className="overflow-x-auto p-0">
+   938→                <table className="w-full text-left text-[12px]">
+   939→                  <thead>
+   940→                    <tr className="border-b border-white/10 text-white/50">
+   941→                      <th className="px-4 py-2.5 font-medium">URL / type</th>
+   942→                      <th className="px-4 py-2.5 font-medium">SEO title (chars)</th>
+   943→                      <th className="px-4 py-2.5 font-medium">Description (chars)</th>
+   944→                      <th className="px-4 py-2.5 font-medium">HTTP</th>
+   945→                      <th className="px-4 py-2.5 font-medium">Canonical</th>
+   946→                      <th className="px-4 py-2.5 font-medium">Issues</th>
+   947→                      <th className="px-4 py-2.5 font-medium">Status</th>
+   948→                      <th className="px-4 py-2.5 font-medium"></th>
+   949→                    </tr>
+   950→                  </thead>
+   951→                  <tbody>
+   952→                    {auditRows.map(({ p, iss, status, type }) => (
+   953→                      <Fragment key={p.url}>
+   954→                        <tr className="border-b border-white/5 align-top last:border-0">
+   955→                          <td className="max-w-[280px] px-4 py-2.5">
+   956→                            <span className="block truncate font-mono text-[11px] text-white/85" title={p.url}>{p.url}</span>
+   957→                            <span className="text-[10px] text-white/40">{type}{p.indexable ? "" : " · noindex"}{p.load_ms ? ` · ${p.load_ms}ms` : ""}</span>
+   958→                          </td>
+   959→                          <td className="max-w-[220px] px-4 py-2.5">
+   960→                            <span className="block truncate text-white/80" title={p.title}>{p.title || <span className="text-[#ff688d]">missing</span>}</span>
+   961→                            <span className="text-[10px] text-white/40">{p.title_len}</span>
+   962→                          </td>
+   963→                          <td className="max-w-[220px] px-4 py-2.5">
+   964→                            <span className="block truncate text-white/70" title={p.description}>{p.description || <span className="text-[#f7bd63]">missing</span>}</span>
+   965→                            <span className="text-[10px] text-white/40">{p.description_len}</span>
+   966→                          </td>
+   967→                          <td className="px-4 py-2.5">{p.status === -1 ? <span className="text-[#ff688d]">n/a</span> : p.status}</td>
+   968→                          <td className="px-4 py-2.5">
+   969→                            {p.canonical ? (p.canonical_self ? <span className="text-emerald-400">self</span> : <span className="text-[#ff688d]" title={p.canonical}>elsewhere</span>) : <span className="text-[#f7bd63]">none</span>}
+   970→                          </td>
+   971→                          <td className="px-4 py-2.5">{iss.length}</td>
+   972→                          <td className="px-4 py-2.5">
+   973→                            <span
+   974→                              className={cn(
+   975→                                "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+   976→                                status === "pass" ? "bg-emerald-500/15 text-emerald-300" : status === "warning" ? "bg-[#f5a5241f] text-[#f7bd63]" : "bg-[#f0093a1f] text-[#ff688d]"
+   977→                              )}
+   978→                            >
+   979→                              {status}
+   980→                            </span>
+   981→                          </td>
+   982→                          <td className="px-4 py-2.5">
+   983→                            <button
+   984→                              onClick={() => setExpandedPage(expandedPage === p.url ? null : p.url)}
+   985→                              className="rounded-full border border-white/15 px-2.5 py-1 text-[10px] text-white/70 hover:bg-white/10"
+   986→                            >
+   987→                              {expandedPage === p.url ? "Hide" : "Details"}
+   988→                            </button>
+   989→                          </td>
+   990→                        </tr>
+   991→                        {expandedPage === p.url && (
+   992→                          <tr className="border-b border-white/5 bg-white/[0.02] last:border-0">
+   993→                            <td colSpan={8} className="px-4 py-3">
+   994→                              <div className="grid gap-2 text-[11px] text-white/60 md:grid-cols-2">
+   995→                                <p><span className="text-white/40">H1 count:</span> {p.h1_count} · <span className="text-white/40">lang:</span> {p.lang || "—"} · <span className="text-white/40">viewport:</span> {String(p.viewport)}</p>
+   996→                                <p><span className="text-white/40">OG tags:</span> {p.og_tags}/4 · <span className="text-white/40">favicon:</span> {String(p.favicon)}</p>
+   997→                                <p><span className="text-white/40">Images without alt:</span> {p.img_missing_alt ?? 0}/{p.img_total ?? 0} · <span className="text-white/40">JSON-LD blocks:</span> {p.jsonld_blocks ?? 0} (invalid: {p.jsonld_invalid ?? 0})</p>
+   998→                                <p><span className="text-white/40">Robots:</span> {p.meta_robots || "default"}{p.x_robots_tag ? <> · <span className="text-white/40">X-Robots-Tag:</span> {p.x_robots_tag}</> : null} · <span className="text-white/40">OG:</span> {p.og_tags}/4 · <span className="text-white/40">Twitter:</span> {p.twitter_tags ?? 0}/4 · <span className="text-white/40">links:</span> {p.internal_links}/{p.links_found} internal</p>
+   999→                                {p.notes.length > 0 && <p className="md:col-span-2"><span className="text-white/40">Crawler notes:</span> {p.notes.join(", ")}</p>}
+  1000→                              </div>
+  1001→                              {iss.length > 0 && (
+  1002→                                <div className="mt-2 space-y-2">
+  1003→                                  <p className="text-[11px] font-semibold text-white/70">Issues on this page ({iss.length}):</p>
+  1004→                                  {iss.map((i, idx) => (
+  1005→                                    <IssueRow key={`${p.url}-${idx}`} issue={i} />
+  1006→                                  ))}
+  1007→                                </div>
+  1008→                              )}
+  1009→                            </td>
+  1010→                          </tr>
+  1011→                        )}
+  1012→                      </Fragment>
+  1013→                    ))}
+  1014→                  </tbody>
+  1015→                </table>
+  1016→                <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 text-[11px] text-white/45">
+  1017→                  <span>
+  1018→                    Showing {filteredPages.length === 0 ? 0 : (auditPageClamped - 1) * auditPageSize + 1}–
+  1019→                    {Math.min(auditPageClamped * auditPageSize, filteredPages.length)} of {filteredPages.length}
+  1020→                  </span>
+  1021→                  <span className="flex gap-1">
+  1022→                    <button
+  1023→                      onClick={() => setAuditPage(Math.max(1, auditPageClamped - 1))}
+  1024→                      disabled={auditPageClamped <= 1}
+  1025→                      className="rounded-full border border-white/15 px-2.5 py-1 disabled:opacity-30"
+  1026→                    >
+  1027→                      Prev
+  1028→                    </button>
+  1029→                    <span className="px-2 py-1">{auditPageClamped} / {auditTotalPages}</span>
+  1030→                    <button
+  1031→                      onClick={() => setAuditPage(Math.min(auditTotalPages, auditPageClamped + 1))}
+  1032→                      disabled={auditPageClamped >= auditTotalPages}
+  1033→                      className="rounded-full border border-white/15 px-2.5 py-1 disabled:opacity-30"
+  1034→                    >
+  1035→                      Next
+  1036→                    </button>
+  1037→                  </span>
+  1038→                </div>
+  1039→              </Card>
+  1040→            )}
+  1041→          </div>
+  1042→
+  1043→          {/* issues */}
+  1044→          <div ref={issuesRef} className="mb-6 scroll-mt-24">
+  1045→            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+  1046→              <h2 className="text-lg font-bold">
+  1047→                Issues ({issues.length})
+  1048→                {activeCounts
+  1049→                  ? ` — high ${activeCounts.high ?? 0} · medium ${activeCounts.medium ?? 0} · low ${activeCounts.low ?? 0}`
+  1050→                  : ""}
+  1051→                {batchRunning || hasBatch ? ` — ${SCOPE_LABELS[batchScope] ?? "scope"} audit` : lastScan ? " — quick crawl" : ""}
+  1052→              </h2>
+  1053→              <div className="flex gap-1">
+  1054→                {(["all", "high", "medium", "low"] as const).map((s) => (
+  1055→                  <button
+  1056→                    key={s}
+  1057→                    onClick={() => setSeverityFilter(s)}
+  1058→                    className={cn(
+  1059→                      "rounded-full px-3 py-1 text-[11px] font-medium capitalize transition-colors",
+  1060→                      severityFilter === s ? "bg-[#f0093a] text-white" : "bg-white/5 text-white/60 hover:bg-white/10"
+  1061→                    )}
+  1062→                  >
+  1063→                    {s}
+  1064→                  </button>
+  1065→                ))}
+  1066→              </div>
+  1067→            </div>
+  1068→
+  1069→            {activeIssues.length === 0 && !batchRunning ? (
+  1070→              <Card>
+  1071→                <p className="py-6 text-center text-sm text-white/50">
+  1072→                  {batchRunning
+  1073→                    ? "Collecting issues…"
+  1074→                    : lastScan || hasBatch
+  1075→                      ? "No issues in the latest scan."
+  1076→                      : "No audit yet — press Run Quick Audit, or pick a page type and Run Scoped Audit, to crawl this site and collect real issues."}
+  1077→                </p>
+  1078→              </Card>
+  1079→            ) : (
+  1080→              <div className="max-h-[500px] space-y-2 overflow-y-auto pr-1">
+  1081→                {issues.map((i, idx) => (
+  1082→                  <IssueRow key={`${i.check}-${i.url}-${idx}`} issue={i} />
+  1083→                ))}
+  1084→              </div>
+  1085→            )}
+  1086→          </div>
+  1087→
+  1088→          {/* scan history */}
+  1089→          <div className="mb-6">
+  1090→            <h2 className="mb-3 text-lg font-bold">Scan history</h2>
+  1091→            {!scanHistory ? (
+  1092→              <Card>
+  1093→                <p className="py-4 text-center text-sm text-white/50">Loading…</p>
+  1094→              </Card>
+  1095→            ) : scanHistory.length === 0 ? (
+  1096→              <Card>
+  1097→                <p className="py-4 text-center text-sm text-white/50">
+  1098→                  No stored scans yet{persisted === false ? " (enable scan storage to keep history)" : ""}.
+  1099→                </p>
+  1100→              </Card>
+  1101→            ) : (
+  1102→              <Card className="overflow-x-auto p-0">
+  1103→                <table className="w-full text-left text-[12px]">
+  1104→                  <thead>
+  1105→                    <tr className="border-b border-white/10 text-white/50">
+  1106→                      <th className="px-4 py-2.5 font-medium">When</th>
+  1107→                      <th className="px-4 py-2.5 font-medium">Scope</th>
+  1108→                      <th className="px-4 py-2.5 font-medium">Pages</th>
+  1109→                      <th className="px-4 py-2.5 font-medium">High</th>
+  1110→                      <th className="px-4 py-2.5 font-medium">Medium</th>
+  1111→                      <th className="px-4 py-2.5 font-medium">Low</th>
+  1112→                      <th className="px-4 py-2.5 font-medium">Duration</th>
+  1113→                    </tr>
+  1114→                  </thead>
+  1115→                  <tbody>
+  1116→                    {scanHistory.map((s, idx) => {
+  1117→                      const prev = scanHistory[idx + 1]
+  1118→                      const delta = comparableDelta(s, prev)
+  1119→                      return (
+  1120→                        <tr key={s.id} className="border-b border-white/5 last:border-0">
+  1121→                          <td className="px-4 py-2.5 text-white/80">{fmtTime(s.started_at)}</td>
+  1122→                          <td className="px-4 py-2.5">
+  1123→                            <span className={cn("rounded-full px-2 py-0.5 text-[10px]", s.counts?.scope ? "bg-white/10 text-white/70" : "text-white/30")}>
+  1124→                              {s.counts?.scope ? SCOPE_LABELS[s.counts.scope] ?? s.counts.scope : "older scan (no scope)"}
+  1125→                            </span>
+  1126→                            {s.status !== "complete" && <span className="ml-1 text-[10px] text-[#f7bd63]">{s.status}</span>}
+  1127→                          </td>
+  1128→                          <td className="px-4 py-2.5">
+  1129→                            {s.pages_crawled}
+  1130→                            {s.truncated ? "+" : ""}
+  1131→                          </td>
+  1132→                          <td className="px-4 py-2.5">{s.counts?.high ?? 0}</td>
+  1133→                          <td className="px-4 py-2.5">{s.counts?.medium ?? 0}</td>
+  1134→                          <td className="px-4 py-2.5">{s.counts?.low ?? 0}</td>
+  1135→                          <td className="px-4 py-2.5 text-white/60" title={delta ?? undefined}>
+  1136→                            {(s.duration_ms / 1000).toFixed(1)}s
+  1137→                          </td>
+  1138→                        </tr>
+  1139→                      )
+  1140→                    })}
+  1141→                  </tbody>
+  1142→                </table>
+  1143→              </Card>
+  1144→            )}
+  1145→            <p className="mt-2 text-[10px] text-white/35">
+  1146→              Comparisons (↓/↑) are shown only between completed scans of the same scope. Scans recorded before scope
+  1147→              tracking show no comparisons.
+  1148→            </p>
+  1149→          </div>
+  1150→
+  1151→          {/* pagespeed */}
+  1152→          <div className="mb-6">
+  1153→            <h2 className="mb-1 text-lg font-bold">Google PageSpeed Insights</h2>
+  1154→            <p className="mb-3 text-[11px] text-white/40">
+  1155→              Source: official PageSpeed Insights API v5 · server-side · {fmtTime(psi?.fetchedAt)}
+  1156→              {psi?.cached ? " · cached" : ""}
+  1157→            </p>
+  1158→            <Card>
+  1159→              <div className="mb-3 flex flex-wrap items-center gap-2">
+  1160→                <Input
+  1161→                  value={psiUrl}
+  1162→                  onChange={(e) => setPsiUrl(e.target.value)}
+  1163→                  placeholder="https://stream.playbeatdigital.store/"
+  1164→                  className="h-9 max-w-md flex-1 rounded-full border-white/10 bg-white/5"
+  1165→                  aria-label="URL to analyze"
+  1166→                />
+  1167→                <div className="flex overflow-hidden rounded-full border border-white/15">
+  1168→                  {(["mobile", "desktop"] as const).map((s) => (
+  1169→                    <button
+  1170→                      key={s}
+  1171→                      onClick={() => setPsiStrategy(s)}
+  1172→                      className={cn("px-3 py-1.5 text-[11px] capitalize", psiStrategy === s ? "bg-[#f0093a] text-white" : "text-white/60 hover:bg-white/10")}
+  1173→                    >
+  1174→                      {s}
+  1175→                    </button>
+  1176→                  ))}
+  1177→                </div>
+  1178→                <Button onClick={runPsi} disabled={psiBusy} className="rounded-full bg-[#f0093a] px-4 hover:bg-[#d30734] disabled:opacity-50">
+  1179→                  {psiBusy ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Gauge className="mr-2 h-4 w-4" />}
+  1180→                  {psiBusy ? "Analyzing (10–30 s)…" : "Analyze"}
+  1181→                </Button>
+  1182→              </div>
+  1183→
+  1184→              {psiBusy && <p className="py-4 text-center text-sm text-white/50">Running Lighthouse on Google&apos;s servers…</p>}
+  1185→              {!psiBusy && !psi && (
+  1186→                <p className="py-4 text-center text-sm text-white/50">
+  1187→                  Pick a page and run an analysis — results include all four Lighthouse scores, Core Web Vitals (when
+  1188→                  field data exists) and top recommendations.
+  1189→                </p>
+  1190→              )}
+  1191→              {!psiBusy && psi && !psi.available && (
+  1192→                <Note tone="warn" icon={<AlertTriangle className="h-4 w-4 flex-none" />}>PageSpeed unavailable: {psi.reason}</Note>
+  1193→              )}
+  1194→              {!psiBusy && psi?.available && (
+  1195→                <div>
+  1196→                  <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+  1197→                    {(psi.lab ?? []).map((c) => (
+  1198→                      <div key={c.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-center">
+  1199→                        <div className={cn("text-3xl font-bold", c.score == null ? "text-white/50" : c.score >= 0.9 ? "text-emerald-400" : c.score >= 0.5 ? "text-[#f5a524]" : "text-[#f0093a]")}>
+  1200→                          {c.score == null ? "—" : Math.round(c.score * 100)}
+  1201→                        </div>
+  1202→                        <div className="mt-1 text-[11px] text-white/50">{c.label}</div>
+  1203→                      </div>
+  1204→                    ))}
+  1205→                  </div>
+  1206→                  <div className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+  1207→                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-white/50">
+  1208→                      Core Web Vitals — real-user field data (CrUX, lab metrics above are NOT real-user data)
+  1209→                    </p>
+  1210→                    {psi.fieldData?.available ? (
+  1211→                      <div className="flex flex-wrap gap-2">
+  1212→                        {psi.fieldData.metrics.map((m) => (
+  1213→                          <span
+  1214→                            key={m.id}
+  1215→                            className={cn(
+  1216→                              "rounded-full px-2.5 py-1 text-[11px]",
+  1217→                              m.category === "good" ? "bg-emerald-400/15 text-emerald-300" : m.category === "ni" ? "bg-[#f5a5241f] text-[#f7bd63]" : "bg-[#f0093a1f] text-[#ff688d]"
+  1218→                            )}
+  1219→                          >
+  1220→                            {m.label}: <span className="font-mono">{m.value}</span>
+  1221→                          </span>
+  1222→                        ))}
+  1223→                      </div>
+  1224→                    ) : (
+  1225→                      <p className="text-[12px] text-white/60">
+  1226→                        No real-user (CrUX) field data exists for this URL yet — Google hasn&apos;t collected enough
+  1227→                        traffic for it. Lab metrics above still apply.
+  1228→                      </p>
+  1229→                    )}
+  1230→                  </div>
+  1231→                  {(psi.suggestions?.length ?? 0) > 0 && (
+  1232→                    <div>
+  1233→                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-white/50">Top opportunities</p>
+  1234→                      <ul className="space-y-1.5">
+  1235→                        {psi.suggestions!.map((s) => (
+  1236→                          <li key={s.audit} className="flex items-start justify-between gap-3 text-[13px]">
+  1237→                            <span className="text-white/80">
+  1238→                              {s.title}
+  1239→                              {s.displayValue ? <span className="ml-2 text-white/40">{s.displayValue}</span> : null}
+  1240→                            </span>
+  1241→                            <span className="flex-none font-mono text-[11px] text-[#f7bd63]">~{Math.round(s.savingsMs)}ms</span>
+  1242→                          </li>
+  1243→                        ))}
+  1244→                      </ul>
+  1245→                    </div>
+  1246→                  )}
+  1247→                </div>
+  1248→              )}
+  1249→            </Card>
+  1250→          </div>
+  1251→        </div>
+  1252→      )}
+  1253→    </div>
+  1254→  )
+  1255→}
+  1256→
