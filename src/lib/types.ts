@@ -79,7 +79,7 @@ export interface ChannelPage {
   limit: number
 }
 
-export type SortKey = "relevance" | "name" | "shuffle"
+export type SortKey = "relevance" | "name" | "shuffle" | "country" | "category"
 
 export interface BrowseParams {
   q?: string
@@ -93,6 +93,8 @@ export interface BrowseParams {
   page?: number
   limit?: number
   verified?: boolean
+  /** restrict to the verified+logo+category pool the Live TV directory publishes */
+  eligible?: boolean
   /** admin only — include temporarily-unlisted channels in results */
   includeHidden?: boolean
 }

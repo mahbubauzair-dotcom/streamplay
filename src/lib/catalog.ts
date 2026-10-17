@@ -153,6 +153,19 @@ export interface QueryResult {
   limit: number
 }
 
+/** Eligibility gate shared with the SEO directory (src/lib/seo/registry.ts):
+ *  verified + logo + at least one category + sensible name. Channels passing
+ *  this gate are the pool published on /live-tv/ and /browse/.
+ *  (mirrors registry's CHANNEL_NAME_MIN = 3) */
+export function isEligibleChannel(c: StoredChannel): boolean {
+  return c.verified === 1 && !!c.logo && c.categories.length > 0 && c.name.trim().length >= 3
+}
+
+/** The catalogue records the United Kingdom under both the ISO code "GB" and
+ *  the legacy alias "UK" — one real country, two codes. Filtering by "GB"
+ *  must match both so the country facet shows a single honest entry. */
+const COUNTRY_CODE_ALIASES: Record<string, string[]> = { GB: ["GB", "UK"] }
+
 export function queryChannels(params: BrowseParams): QueryResult {
   const { channels } = load()
   const q = params.q?.trim().toLowerCase()
@@ -170,9 +183,13 @@ export function queryChannels(params: BrowseParams): QueryResult {
     pool = pool.filter((c) => flags.get(c.id)?.active !== false)
   }
   if (country) {
+    const codes = COUNTRY_CODE_ALIASES[country] ?? [country]
     pool = pool.filter((c) =>
-      country === "INT" ? !c.country : c.country === country
+      country === "INT" ? !c.country : codes.includes(c.country ?? "")
     )
+  }
+  if (params.eligible) {
+    pool = pool.filter(isEligibleChannel)
   }
   if (category) {
     pool = pool.filter((c) => c.categories.includes(category))
@@ -192,6 +209,15 @@ export function queryChannels(params: BrowseParams): QueryResult {
 
   if (sort === "name") {
     pool = [...pool].sort((a, b) => a.name.localeCompare(b.name))
+  } else if (sort === "country") {
+    pool = [...pool].sort(
+      (a, b) => (a.country ?? "").localeCompare(b.country ?? "") || a.name.localeCompare(b.name)
+    )
+  } else if (sort === "category") {
+    pool = [...pool].sort(
+      (a, b) =>
+        (a.categories[0] ?? "").localeCompare(b.categories[0] ?? "") || a.name.localeCompare(b.name)
+    )
   } else if (sort === "shuffle") {
     pool = seededShuffle(pool, sortKeySeed(sort))
   } else {
@@ -235,6 +261,20 @@ export function getFlagsFor(ids: string[]): Record<string, { ok: boolean; active
     const f = flags.get(id)
     if (f) out[id] = { ok: f.ok, active: f.active, reason: f.reason, checkedAt: f.checkedAt }
   }
+  return out
+}
+
+const globalForEligible = globalThis as unknown as { __streamPlayEligible?: ChannelListItem[] }
+
+/** The eligible channel pool (verified + logo + category + name) as client-safe
+ *  list items — the exact set the Live TV discovery page publishes. Cached for
+ *  the process lifetime; the underlying catalog JSON is static per deploy. */
+export function getEligibleChannels(): ChannelListItem[] {
+  if (globalForEligible.__streamPlayEligible) return globalForEligible.__streamPlayEligible
+  const out = load()
+    .channels.filter(isEligibleChannel)
+    .map(toItem)
+  globalForEligible.__streamPlayEligible = out
   return out
 }
 

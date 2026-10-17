@@ -74,3 +74,35 @@ export function tvSeriesLd(s: {
     url: s.url,
   };
 }
+
+/**
+ * CollectionPage + ItemList for the /live-tv/ discovery landing. The item
+ * list contains ONLY channels that exist in the registry (real name, real
+ * canonical URL) — the caller resolves eligible featured channels to their
+ * public profile routes and omits anything without one.
+ */
+export function collectionLd(p: {
+  name: string;
+  description: string;
+  url: string;
+  items: { name: string; url: string }[];
+}): object {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: p.name,
+    description: p.description,
+    url: p.url,
+    isPartOf: { "@type": "WebSite", name: "StreamPlay", url: absoluteUrl("/") },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: p.items.length,
+      itemListElement: p.items.map((it, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: it.name,
+        url: it.url,
+      })),
+    },
+  };
+}
