@@ -374,3 +374,20 @@ Work Log:
 
 Stage Summary:
 - READY ON LOCAL BRANCH feat/webseries-premium (commit cd22597): /webseries/ premium discovery on real catalogue (5,599 eligible series, exact facet==filter counts, real season collections), owner design matched, all honest labels. NO DEPLOY until approved.
+
+---
+Task ID: 26
+Agent: main (Z.ai)
+Task: Homepage hero slider #7 (CNN) — owner-supplied live-news background (NO DEPLOY until approval)
+
+Work Log:
+- Located slider: src/components/home/hero.tsx (7-slide crossfade) + src/lib/hero-slides.ts; slide 7 = id "livetv" (CNN, Live · 24/7). Background = <img object-cover> right-anchored w-77% over shared navy left gradient — the project's cover/overlay pattern; label STREAMPLAY PICKS, badge, buttons, 07/07 counter all component-level (untouched).
+- Asset pipeline (scripts/optimize_hero7_asset.py, conventions of optimize_hero_assets.py): upload/hero slider 7.png (1916x821 PNG 1.7MB) -> public/hero/live-news.jpg (q80 progressive, 110KB) + live-news-t.jpg (4:5 200x250 q78, crop centred on interviewee at 61% x). Old live-tv.jpg/-t.jpg kept in place (now unreferenced; removal left to owner).
+- hero-slides.ts: optional heroPos {desktop, mobile} field (literal Tailwind classes; TW v4 scanner picks up src/lib). Slide 7: hero/thumb -> live-news, heroPos desktop object-[62%_35%] / mobile object-[66%_20%] — default centre crop would clip the interviewee's face below 760px (computed overflow math, then visually tuned).
+- hero.tsx: one className block split to honour heroPos; fallbacks byte-identical to previous behaviour for slides 1-6.
+- Checks: eslint clean (changed files); tsc clean (changed files; repo pre-existing errors untouched — .next validator, view-admin, store.ts, skills/, bun-test typings); bun test 183/183; production build PASS; built CSS contains object-position 62% 35% + 66% 20% plus all three shared defaults.
+- Walkthrough (dev server on :3000, compiles current tree): slide 7 at 1440/1024/390 — press scene right, navy gradient left, text fully readable, subject visible at every breakpoint; counter 07/07; thumb strip shows new CNN art (07 active); slides 1 & 6 screenshot-verified unchanged; pause/prev/next/thumb picker work; Watch live -> /watch/CNN.us (h1 "CNN"); console errors A/B-tested via git stash — identical baseline vs changed (pre-existing hydration-attrs warning + TypeError, not from this diff).
+- Committed feat/hero-slide7-live-news (3e1b9f7) off main: 5 files (2 JPEGs, hero-slides.ts, hero.tsx, optimize script). NOT pushed, NOT deployed.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/hero-slide7-live-news (3e1b9f7): slide 7 only shows the owner's live-news press-conference art with premium navy overlay and responsive subject framing; all other slides, controls, routing and content byte-for-byte behaviour preserved. Awaiting owner approval to push/deploy (note: local main is already 4 commits ahead of origin from Tasks 23-25 + platform auto-commits).
