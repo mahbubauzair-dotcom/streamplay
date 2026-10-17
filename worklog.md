@@ -400,3 +400,22 @@ Work Log:
 
 Stage Summary:
 - Preview panel live for owner review of the Bootstrap 5.3 admin dashboard; owner still needs to create their Supabase auth user + super_admin row to sign in at /admin; deploy remains frozen pending approval
+
+---
+Task ID: 29
+Agent: main (Super Z)
+Task: Owner deploy approval + "make sure you have completed my design" — design parity audit vs reference previews, gap closure, deploy prep
+
+Work Log:
+- Audited /admin + /admin/seo against upload/index-preview.png (Dashboard) and upload/seo-center-v2-preview.png (SEO Center): navy #0a1728 + red #d10f3b palette, persistent sidebar (offcanvas-lg), metric cards, SEO Health ring, Quick Actions, System Status, Recent Activity, audit-history chart, recent issues — all present with REAL data (design's sample numbers intentionally replaced per real-data-only rule)
+- Gaps closed (commit 628c5fc on top of 90b91fc):
+  - New /api/admin/catalog (requireAdmin, read-only queryMovies/querySeries over zeo.db, honest {available:false} on missing dataset)
+  - New /admin/movies + /admin/webseries pages (CatalogBrowser: debounced search, sort, 48/page pagination, logo thumbs with fallback, responsive table)
+  - Sidebar matches reference Content group (Movies, Web Series, Live TV Channels, IPTV Lines) + Growth & SEO sub-item "SEO Settings" -> /admin/seo/settings (ViewSeo initialTab="metadata"; tabs mirror to ?tab= via replaceState)
+  - Dashboard "Manage Content" quick action added
+- Reference sidebar's Members/Devices intentionally omitted: no real data source (no devices API; member listing needs service key) — honest substitution documented for owner
+- Verification: tsc clean on src/; bun test 192/192; production build OK (all /admin/* routes present); live smoke :3000 — /admin/movies|webseries|seo/settings 200; /api/admin/catalog unauth + garbage-bearer both 401 configured:true
+- Deploy: credentials wiped by sandbox rebuild (no git-credentials, no VERCEL_TOKEN; git ls-remote fails) — asked owner for a one-time GitHub PAT (Vercel auto-deploys from push, proven path)
+
+Stage Summary:
+- Design parity complete and committed (628c5fc); production still untouched; deploy blocked only on owner's one-time GitHub PAT
