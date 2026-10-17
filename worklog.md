@@ -619,3 +619,19 @@ Work Log:
 
 Stage Summary:
 - SEO Center complete: Overview (honest dashboard) + Audit + Metadata + Search Console + Settings (owner-only keys, masked). Google credentials resolve DB->env server-side; robots.txt dynamic and correctly excludes admin/private/play/API. Owner setup remains: Supabase user + super_admin grant (setup_admin.sql), SEO schema if not yet applied (schema-seo-all-in-one.sql), optionally paste keys in Settings tab.
+
+---
+Task ID: 30
+Agent: main (Super Z)
+Task: Owner deploy approval + one-time GitHub PAT — production deploy of the Bootstrap 5.3 admin dashboard
+
+Work Log:
+- Divergence discovered: remote main (e5b2427) carried a PARALLEL pre-Bootstrap implementation (31b1c20 auth, ec5fb99 SEO completion, premium public-pages redesign) from earlier sessions; merge base 35a1ebe
+- Merged FETCH_HEAD into local: OUR Bootstrap admin wins all 28 conflicted admin/seo files; KEPT remote's premium /movies /webseries /live-tv redesign + catalog APIs, dynamic robots.ts (replaced static, protects /api/ /auth/ /admin /watch/ /movie/ /show/ /favorites), deploy pollers, production .env secrets; REMOVED superseded duplicates (google-settings route, overview/settings panels, remote admin-login, google-credentials helper); admin-client + /api/admin/session kept (shared.tsx adminFetch dependency; route rewritten to requireAdmin); worklog union-merged
+- Reconciliation commit a03af5b: shared.tsx useState merge-corruption fix; duplicateIssuesFor loosened to Pick<url|title|description>; IssueRow switched to self-authenticating adminFetch (token prop removed); DB-first Google credential resolution (owner-saved seo_settings keys WIN over env — owner Dashboard flow works on Vercel); ported remote SA parse layer (GOOGLE_SERVICE_ACCOUNT_JSON priority, config diagnostics, test reset); tests aligned to the deployed landing copy (registry = production truth)
+- Verification: bun test 200/200 (was 189 with 5 merge breaks), tsc clean on src/, production build OK, local smoke all 200 + dynamic robots.txt correct
+- Deploy: pushed e5b2427..a03af5b main->main with owner's one-time PAT (transient, not stored); Vercel auto-deploy pending->success (~75s); deployment HALw89ESnDDMP5kwwkV4afjHQ5Wo
+- PRODUCTION VERIFIED: / /movies/ /webseries/ /live-tv/ /browse/ /admin /robots.txt /sitemap.xml /favorites/ all 200; robots.txt dynamic with private-path disallows; whoami unauth 401 configured:true; sitemap 8,826 URLs; /admin serves sp-admin Bootstrap shell; home title intact
+
+Stage Summary:
+- Bootstrap 5.3 admin dashboard + Supabase admin_roles auth LIVE ON PRODUCTION (stream.playbeatdigital.store); ADMIN_TOKEN auth removed; owner must create Supabase auth user + insert UUID into admin_roles to sign in; PAT was pasted in chat — owner advised to revoke
