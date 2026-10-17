@@ -55,11 +55,11 @@ describe("approved copy: landing metadata", () => {
 
   test("MOVIES", () => {
     const l = landing("/movies/")
-    expect(l.title).toBe("Discover Movies Across Genres & Languages | StreamPlay")
+    expect(l.title).toBe("Explore Movies by Category & Language | StreamPlay")
     expect(l.description).toBe(
-      "Explore movies on StreamPlay across genres and languages. Browse title details, discover stories and check viewing availability in the catalogue."
+      "Explore the StreamPlay movie catalogue by category, language and release year. View movie details and check viewing availability in the StreamPlay app."
     )
-    expect(l.focusKeyword).toBe("discover movies")
+    expect(l.focusKeyword).toBe("explore movies")
   })
 
   test("WEBSERIES", () => {
