@@ -407,3 +407,23 @@ Work Log:
 
 Stage Summary:
 - DEPLOYED: GitHub main == Vercel production == d094b9e. Hero slide 7 (CNN) shows owner-supplied live-news art; webseries premium discovery live; movies/live-tv/homepage regressions clean. Feature branches kept local for provenance (feat/webseries-premium, feat/hero-slide7-live-news); nothing left unpushed after this worklog commit.
+
+---
+Task ID: 28
+Agent: main (Z.ai)
+Task: Remove custom Admin Token system -> Supabase email/password admin auth (owner-approved scope: Part A; SEO Center Part B remains backlog)
+
+Work Log:
+- Rewrote src/lib/admin-auth.ts: adminTokenOk/adminUnauthorized removed entirely (no fallback/backdoor); added verifyAdmin(req, minRole) — Supabase Auth JWT validation (/auth/v1/user) + server-side admin_roles lookup (SUPABASE_SERVICE_ROLE_KEY preferred, else caller-JWT RLS self-read) + tier enforcement (admin < super_admin); 401/403/503 honest states; selfOrigin SSRF guard untouched. Env reads made lazy so unconfigured deployments test honestly.
+- Gated all 15 admin API routes with verifyAdmin (streams, iptv, 12 SEO routes, new /api/admin/session); super_admin required for GSC connect/disconnect + google-verify POST/DELETE (credential management).
+- New: GET /api/admin/session (server-verified role probe), src/lib/auth/admin-client.ts (useAdminSession + adminFetch — attaches Supabase access token; client never self-declares role), src/components/admin/admin-login.tsx (email/password, show/hide, loading, mapped errors, unauthorized + unconfigured states, no prefilled credentials).
+- UI gates swapped: view-admin, view-iptv, view-seo, seo/metadata-panel, seo/gsc-panel (+ shared.IssueRow adminFetch + fixed pre-existing `const istory` typo + removed its token prop); sessionStorage "streamplay:admin-token" eliminated repo-wide.
+- supabase/sql/setup_admin.sql (moved from schema-admin-roles.sql per owner path): admin_roles table, CHECK(role in admin|super_admin), RLS self-read-only, NO client write policies, first-super-admin bootstrap SQL + revoke + verification queries.
+- Cleanup: ADMIN_TOKEN removed from tracked .env; docs/route-mapping.md + docs/UPGRADE-2026-10.md + schema SQL comments updated; gsc-panel connect/disconnect super_admin-gated in UI; Part B tab stubs reverted from view-seo to keep the tree building (SEO Center Overview/Settings tabs = backlog with the owner's prior SEO spec).
+- Tests: rewrote 3 token-based test files -> verifyAdmin behavior matrix (unconfigured 503 configured:false, missing bearer 401 no-network, bad JWT 401, no role row 403, admin-row ok + tier 403, lookup failure never grants) + source-shape regressions (no ADMIN_TOKEN/adminTokenOk in admin-auth.ts or 6 admin routes; super_admin gate count in google-verify). 192/192 pass.
+- Fixed during migration: admin-client shadowed `data`, view-admin setItems never-type, view-seo loadHistory use-before-declaration, metadata-panel missing import, IssueRow typo.
+- Verification: tsc clean on changed files (repo pre-existing errors untouched); eslint clean; bun test 192/192; production build PASS; walkthrough (dev server): all 3 admin views show the Supabase login gate, invalid login -> "Incorrect email or password.", show/hide works, unauthenticated /api/admin/* -> 401 {"error":"unauthenticated","configured":true}, homepage hero + rails + /movies + sitemap.xml + robots.txt all 200 (regressions clean).
+- NOT done (deferred with owner's SEO spec): Part B SEO Center dashboard/settings/credentials UI, robots.ts migration, global settings application, Google-credentials storage endpoints. NOTE: platform auto-commits b363d75/9de662f captured intermediate route edits on main; feature branch feat/supabase-admin-auth (31b1c20) holds the complete migration commit. NOT pushed, NOT deployed.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/supabase-admin-auth (31b1c20): custom Admin Token system fully removed; admin auth = Supabase signInWithPassword + server-verified admin_roles; zero token fallback. Owner must run supabase/sql/setup_admin.sql + create their user in Supabase Auth + grant super_admin before admin access works (login page honestly says "not an administrator" until then). Awaiting approval to push/deploy.
