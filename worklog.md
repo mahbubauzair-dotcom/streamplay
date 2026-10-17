@@ -427,3 +427,18 @@ Work Log:
 
 Stage Summary:
 - READY ON LOCAL BRANCH feat/supabase-admin-auth (31b1c20): custom Admin Token system fully removed; admin auth = Supabase signInWithPassword + server-verified admin_roles; zero token fallback. Owner must run supabase/sql/setup_admin.sql + create their user in Supabase Auth + grant super_admin before admin access works (login page honestly says "not an administrator" until then). Awaiting approval to push/deploy.
+
+---
+Task ID: 28-deploy
+Agent: main (Z.ai)
+Task: Owner approved push+deploy of Task 28 Part A (Supabase admin auth); owner ran setup_admin.sql successfully
+
+Work Log:
+- Pre-push on main (already contained 31b1c20 migration + worklog via platform auto-commits): bun test 192/192, production build PASS.
+- Pushed 854623c -> 0a2b6bf; Vercel auto-deploy live (poller: /api/admin/session unauthenticated -> 401 {"error":"unauthenticated","configured":true}; /hero/live-news.jpg still 200).
+- Production regression sweep: / /movies /webseries /live-tv /sitemap.xml /robots.txt /admin all 200.
+- Found + fixed status-mapping wart: Supabase Auth returns 400/403 (not just 401) for malformed tokens; code mapped those to 503 "auth service unavailable" (access still denied, but misleading). Now 400/401/403 -> 401 invalid session; 5xx -> honest 503. 2 new tests (bad_jwt 400 -> 401; genuine 5xx outage -> 503) => 194/194.
+- Pushed 068d89a; production re-verified: bogus bearer -> 401, homepage 200.
+
+Stage Summary:
+- DEPLOYED: Supabase email/password admin auth live on production; ADMIN_TOKEN system gone. Owner next: create their user in Supabase Auth + grant super_admin (bootstrap insert in supabase/sql/setup_admin.sql) to unlock the dashboard.
