@@ -5,7 +5,7 @@ import type { SortKey } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-const SORTS: SortKey[] = ["relevance", "name", "shuffle"]
+const SORTS: SortKey[] = ["relevance", "name", "shuffle", "country", "category"]
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
     page: Number(sp.get("page")) || 1,
     limit: Number(sp.get("limit")) || 60,
     verified: sp.get("verified") === "1",
+    eligible: sp.get("eligible") === "1",
   })
   return NextResponse.json(result, {
     headers: {

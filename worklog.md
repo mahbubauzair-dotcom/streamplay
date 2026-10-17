@@ -263,7 +263,6 @@ Stage Summary:
 
 ---
 Task ID: 16
-Agent: main (Super Z)
 Task: "Activate preview panel" — restore SEO preview after sandbox rebuild
 
 Work Log:
@@ -419,3 +418,204 @@ Work Log:
 
 Stage Summary:
 - Design parity complete and committed (628c5fc); production still untouched; deploy blocked only on owner's one-time GitHub PAT
+---
+Task ID: 16
+Agent: main (Z.ai)
+Task: Implement premium Live TV discovery page on production repo (feat/live-tv-premium)
+
+Work Log:
+- Branch feat/live-tv-premium from main (e4dfda6); commits 226c0ef + d3ca3c9; merged to main via API (28f3578, HTTP 201)
+- Inspected: registry.ts (SEO data layer), catalog.ts (queryChannels), /api/catalog/channels, view-watch/AppShell player, PublicShell, effective-metadata
+- Data layer: added eligible gate + country/category sorts + GB/UK alias to queryChannels; getEligibleChannels(); route passes eligible=1 (NO new data source)
+- New server libs: country-names.ts (ISO-3166), live-tv-facets.ts (real counts: 1,748 eligible / 27 categories / 91 countries / 8 featured from meta.json)
+- New components in src/components/live-tv/: hero (server, CSS-only cinematic), discovery island, category listbox, country sidebar+list, mobile drawer, channel card, featured rail, toolbar (debounced search/sort/chips), states (loading/empty/error)
+- Player preserved: play = Link to /watch/:id (existing AppShell + HLS.js VideoPlayer verified live)
+- Favorites preserved: heart writes streamplay:favs (verified in /#/favorites)
+- URL state: ?category=&country= via pushState + popstate; refresh persists; all variants canonical to /live-tv/
+- SEO: registry landings[3] = approved spec copy; CollectionPage+ItemList JSON-LD (8 real featured channels, canonical profile URLs); H1+subtitle SSR
+- Fixes during verify: clear-all also resets search; JSON-LD featured lookup by channelId (was slug -> 0 items)
+- QA: tsc clean on new files (22 pre-existing errors untouched), eslint 0/0, build PASS (/live-tv still ISR static), bun test 183/183 (updated LIVE TV approved-copy test to spec)
+- Deploys: preview dpl_DuTA5F21JVVvR76Mwi7u3A8Kjf65 READY; production dpl_DK4nvSQD1LBULGSAt1sPy4rHLsDj READY (auto on merge push)
+- Prod verified: all routes 200 incl. ?category=news&country=US; News+US API total 11 (CNN 1080p); neighbor pages + sitemap + admin/seo unaffected
+
+Stage Summary:
+- PRODUCTION LIVE: stream.playbeatdigital.store/live-tv/ premium discovery page on real catalog data (1,748 verified channels)
+- Honest states only: Pakistan (0 verified) correctly absent; quality badge only when catalog lists it; no fake counts/metrics
+- Files: catalog.ts, types.ts, api/catalog/channels/route.ts, seo/registry.ts, seo/jsonld.ts, live-tv/page.tsx, components/live-tv/* (9), lib/country-names.ts, lib/live-tv-facets.ts, lib/live-tv-types.ts, tests/seo-editor-metadata.test.ts
+
+---
+Task ID: 21
+Agent: main (Z.ai)
+Task: Rebuild Live TV hero to match owner's reference (particle globe + floating NEWS/SPORTS/LIVE screens) and deploy
+
+Work Log:
+- Opened both owner references (full-page mockup + hero banner close-up); mockup data (4,819/NOVA News) confirmed as design-only placeholders.
+- Rewrote src/components/live-tv/live-tv-hero.tsx: deterministic SVG dot-matrix particle globe (513 dots, mulberry32-seeded, orthographic projection, blue/red palette), red+blue orbital ring gradients, sweeping light trails, 3 floating glass broadcast screens (NEWS blue / SPORTS blue / LIVE red gradient) with motion-safe float animation, LIVE TV pill badge, blank depth screens, mobile soft-glow fallback.
+- Still a server component: H1+subtitle SSR, zero images, zero client JS; copy and CTAs unchanged.
+- eslint 0 issues; tsc no errors in file; bun run build PASS (/live-tv still ISR static).
+- Pushed main: 48ad79b (rebased over merge 28f3578 after non-fast-forward rejection; stash/unstash .env+worklog).
+- Vercel auto-deploy: dpl_Hk1KC2ZZRMBEbkrP2QTG1wmVjfU6 READY in ~50s.
+- Prod verified: 200, title/H1/canonical intact, 513 circle elements, ring gradients + keyframes present, NEWS/SPORTS/LIVE rendered; desktop 1440px + mobile 390px screenshots clean (tool-results/livetv-hero-v2-*.png).
+
+Stage Summary:
+- NEW HERO LIVE on production stream.playbeatdigital.store/live-tv/ matching owner reference: particle globe + floating screens, CSS/SVG-only, real data everywhere (1,748 channels, real counts/logos/countries).
+
+---
+Task ID: 22
+Agent: main (Z.ai)
+Task: Swap Live TV hero CSS visual for owner-supplied cinematic background image
+
+Work Log:
+- Owner uploaded pasted_image_1792212193989.png (2172x724 PNG, 2.25MB) labeled as Live TV hero background.
+- Optimized to JPEG q82 progressive (163KB) -> public/images/live-tv/hero-bg.jpg.
+- Rewrote live-tv-hero.tsx: next/image fill+priority (LCP preload), object-[72%_center], empty alt (decorative), stronger left/bottom glass overlays, subtle scanlines, text drop-shadows; removed CSS globe/screens cluster (superseded by artwork). Copy + CTAs unchanged.
+- eslint/tsc clean; build PASS (/live-tv ISR static). Commit 80aad23 pushed to main.
+- Vercel auto-deploy dpl_2xZa6FoE7ur8H5cvfPWBHMKfrp7m READY ~50s.
+- Verified live: hero-bg.jpg HTTP 200 (163KB), preloaded in HTML, H1/canonical intact; desktop 1440 + mobile 390 screenshots clean, no overflow (tool-results/livetv-hero-v3-*.png).
+
+Stage Summary:
+- Production /live-tv/ hero now uses the owner's reference artwork as real background with readable copy overlays; all data still real (1,748 channels).
+
+---
+Task ID: 23
+Agent: main (Z.ai)
+Task: Implement owner's Movies HTML design into /movies/ (real catalogue, NO DEPLOY until approval)
+
+Work Log:
+- Extracted 2 embedded hero PNGs from StreamPlay-Movies-Repo-Based(1).html -> optimized JPEGs public/images/movies/hero-{1,2}.jpg (614K->113K, 336K->73K, subsampling=0 keeps baked text crisp).
+- zeo.ts additive: year param on queryMovies; NEW queryPublicMovies() (registry-eligible pool gates: dedupe rn=1 + logo + sane year + name>=2 + quality; filters applied POST-gate on representative rows so facet counts == filter results exactly); movieFacets() over same pool (cats/langs/years, countries=[] — dataset has no country column, panel auto-hidden).
+- lib/movies-list.ts (server): maps zeo rows -> card items, detailUrl ONLY from registry movie entries (real /movies/<slug>-<id>/ routes); API /api/catalog/movies (genre/language/country/q/year/sort/page; facets=1).
+- Components: movies-hero (SSR H1+subtitle), movies-hero-gallery (client manual slider, 2 slides, object-contain, aria-live 1/2, artwork note), movie-card (poster via /api/logo-proxy + fallback, detail link, appUrl /#/movie/<id>), movies-country-panel (only renders when real country data exists; focus-trapped drawer), movies-discovery (chips w/ real counts, debounced search, language/year/sort selects, pager 12/page, pushState ?genre=&country=&language=&year=&q=&sort=, popstate, empty/error/loading states).
+- page.tsx: SSR via registry landings[1]; registry copy updated to owner's HTML copy (title "Explore Movies by Category & Language | StreamPlay", H1 "Discover your next great movie."); noindex NOT copied; CollectionPage+ItemList JSON-LD (real items only).
+- Validation: tsc clean; eslint clean on all new files; build PASS (/movies ISR 1h); bun test 183/183 (movies landing test updated to new approved copy).
+- Browser walkthrough (dev): desktop+mobile screenshots OK (390px no overflow); slider next -> "2 / 2"; genre chip 37 -> API 37 exact; ?q= search persisted in URL + back works; pagination Page 2/4; year 2026 = 6 = chip; combined year+q honest 0; card -> /movies/102-dalmatians-785430/ loads; Open in StreamPlay -> /#/movie/785430.
+- Bugs found+fixed during validation: (1) client sent genre= but API read cat= -> route accepts design param names; (2) pre-dedupe cat filter broke facet consistency (rows in a (title,year) group can have different cat) -> filters moved post-gate; (3) react-hooks set-state-in-effect/refs lint errors -> rAF/timeout deferrals + ref sync in effect.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/movies-premium (commit 1, NOT pushed, NOT deployed — awaiting owner approval).
+- Note: pre-existing eslint rule react-hooks/set-state-in-effect now flags src/components/live-tv/live-tv-discovery.tsx (2 errors) under current plugin resolution — untouched, pre-existing.
+
+---
+Task ID: 24
+Agent: main (Z.ai)
+Task: Deploy approved Movies page to production (owner said "deploy")
+
+Work Log:
+- Owner approval received ("deploy"). Fast-forwarded main 80aad23 -> acdc1f3 (ff-only from feat/movies-premium; feature branch was exactly 1 commit ahead).
+- Pushed main -> GitHub; Vercel auto-deploy dpl_FxkQT9RoKgqvfx8ccDFwxFoeMLZq READY ~50s (new reusable poller scripts/poll_vercel.py).
+- Prod verified: /movies/ 200; hero-1.jpg 200 (113KB), hero-2.jpg 200 (73KB); title "Explore Movies by Category & Language | StreamPlay"; canonical /movies/; H1 "Discover your next great movie."; noindex absent; CollectionPage+ItemList JSON-LD present.
+- API /api/catalog/movies: total 1459; facets categories=77 (4K Movies 511...), languages=19, years=61, countries=0 (panel hidden - honest, no country column); genre=4K Movies -> 511 == facet; Sci-Fi & Fantasy -> 58 == facet; year=2026 -> 6 == facet; language=EN -> 919 == facet; q=dalmatians -> 1.
+- Detail page /movies/102-dalmatians-785430/ 200, title "102 Dalmatians (2000) | StreamPlay", canonical correct.
+- Browser walkthrough (production): desktop 1440x900 hero slide 1 -> Next banner -> "2 / 2" slide 2 (object-contain, no text crop); chip Action & Adventure 37 -> URL ?genre=Action+%26+Adventure, grid filters (pager Next present); mobile 390x844 no horizontal overflow, hero controls below artwork, chips wrap, bottom nav intact, 2-col real poster grid.
+
+Stage Summary:
+- Movies page LIVE on production stream.playbeatdigital.store/movies/ (main = GitHub = Vercel @ acdc1f3).
+- All data real (1,459 eligible movies, exact facet counts); artwork disclaimers intact; shareable filter URLs; SEO unique, no noindex.
+- Worklog Task 23 entry (implementation) committed together with this entry locally; no further pushes needed.
+
+---
+Task ID: 25
+Agent: main (Z.ai)
+Task: Implement owner's Web Series HTML design into /webseries/ (real catalogue, NO DEPLOY until approval)
+
+Work Log:
+- Parsed StreamPlay-Web-Series(1).html: 4 embedded base64 hero slides (Carrie, The Traitors (Telugu), Lanterns, WAR) with frame-relative CSS crop vars (--art-width/height/left/top). Decoded + physically cropped (759x452 -> 736x420 etc., chrome cut exactly) -> optimized JPEGs public/images/webseries/hero-{1..4}.jpg (2.8MB -> 418KB total, q88 subsampling=0). White headers/scrollbars/out-of-frame buttons removed; in-artwork promo buttons stay part of the image (covered by reference-note).
+- zeo.ts additive: SERIES_NAME_MIN=3 gate pool mirroring registry series gates (poster + eps>0 + sane year + name>=3); process-cached pool (5,599 rows) + season counts map (COUNT(DISTINCT season) per sid, real episodes table, 356,853 rows); queryPublicSeries (q/lang CSV/year/seasons filters, collation-stable sort + id tiebreak); findPublicSeriesByTitle; seriesFacets (languages CSV-aware, years, real season collections; countries never emitted).
+- lib/series-list.ts: maps pool -> cards (poster via /api/logo-proxy, detailUrl ONLY from registry /webseries/<slug>-<id>/ routes, appUrl /#/show/<id>); spotlightSlides() links artwork titles to real series ONLY on exact match (Carrie 5585 + Lanterns 5742 linked; WAR + The Traitors (Telugu) label-only — not in catalogue).
+- /api/catalog/series (dynamic, s-maxage=60): q/language/year/seasons/sort/page/limit/facets.
+- Components src/components/webseries/: webseries-hero (server, SSR two-line H1 "Big stories. / One more episode." + CTAs + caption), webseries-spotlight (client: 16/10 carousel, 01/04 aria-live, manual prev/next + numbered picker, object-contain no-crop, artwork note), series-card (year · real seasons · episodes meta, pluralized), webseries-seasons-panel (desktop sticky + mobile drawer, focus trap + Escape, real counts + honest note), webseries-discovery (language chips w/ real counts, debounced search, language/year/sort selects, Seasons drawer button, pager 12/page, pushState ?language=&year=&seasons=&q=&sort=, popstate, honest states).
+- page.tsx: registry landings[2] (title unchanged, description -> design's approved copy, H1 -> "Big stories. One more episode."); CollectionPage+ItemList JSON-LD (real items only); breadcrumb; noindex NOT copied.
+- Validation: tsc clean on new/changed files (pre-existing repo errors untouched); eslint clean; bun test 183/183 (WEBSERIES description test updated to approved copy); build PASS (/webseries ISR 1h, [slug] dynamic, /api/catalog/series dynamic).
+- Browser walkthrough (dev, fresh server after killing stale 09:52 process whose registry cache held the old H1): hero renders, slider 01->02->03->04 + picker, EN chip 2,392 == API exact, EN+2seasons 339 == API exact (first: 2 Stupid Dogs, detail /webseries/2-stupid-dogs-1867/), ?q=doctor+who persisted (honest 0), pagination Page 2/467, spotlight Carrie link -> /webseries/carrie-5585/ loads, mobile 390px no overflow, Seasons drawer real counts (All 5,599; 1 season 4,043; 2 seasons 656...).
+- Committed feat/webseries-premium (cd22597), NOT pushed, NOT deployed — awaiting owner approval. Note: platform auto-commit 96b182a updated tracked .env (pre-existing tracked file) + tool-results; left history untouched.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/webseries-premium (commit cd22597): /webseries/ premium discovery on real catalogue (5,599 eligible series, exact facet==filter counts, real season collections), owner design matched, all honest labels. NO DEPLOY until approved.
+
+---
+Task ID: 26
+Agent: main (Z.ai)
+Task: Homepage hero slider #7 (CNN) — owner-supplied live-news background (NO DEPLOY until approval)
+
+Work Log:
+- Located slider: src/components/home/hero.tsx (7-slide crossfade) + src/lib/hero-slides.ts; slide 7 = id "livetv" (CNN, Live · 24/7). Background = <img object-cover> right-anchored w-77% over shared navy left gradient — the project's cover/overlay pattern; label STREAMPLAY PICKS, badge, buttons, 07/07 counter all component-level (untouched).
+- Asset pipeline (scripts/optimize_hero7_asset.py, conventions of optimize_hero_assets.py): upload/hero slider 7.png (1916x821 PNG 1.7MB) -> public/hero/live-news.jpg (q80 progressive, 110KB) + live-news-t.jpg (4:5 200x250 q78, crop centred on interviewee at 61% x). Old live-tv.jpg/-t.jpg kept in place (now unreferenced; removal left to owner).
+- hero-slides.ts: optional heroPos {desktop, mobile} field (literal Tailwind classes; TW v4 scanner picks up src/lib). Slide 7: hero/thumb -> live-news, heroPos desktop object-[62%_35%] / mobile object-[66%_20%] — default centre crop would clip the interviewee's face below 760px (computed overflow math, then visually tuned).
+- hero.tsx: one className block split to honour heroPos; fallbacks byte-identical to previous behaviour for slides 1-6.
+- Checks: eslint clean (changed files); tsc clean (changed files; repo pre-existing errors untouched — .next validator, view-admin, store.ts, skills/, bun-test typings); bun test 183/183; production build PASS; built CSS contains object-position 62% 35% + 66% 20% plus all three shared defaults.
+- Walkthrough (dev server on :3000, compiles current tree): slide 7 at 1440/1024/390 — press scene right, navy gradient left, text fully readable, subject visible at every breakpoint; counter 07/07; thumb strip shows new CNN art (07 active); slides 1 & 6 screenshot-verified unchanged; pause/prev/next/thumb picker work; Watch live -> /watch/CNN.us (h1 "CNN"); console errors A/B-tested via git stash — identical baseline vs changed (pre-existing hydration-attrs warning + TypeError, not from this diff).
+- Committed feat/hero-slide7-live-news (3e1b9f7) off main: 5 files (2 JPEGs, hero-slides.ts, hero.tsx, optimize script). NOT pushed, NOT deployed.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/hero-slide7-live-news (3e1b9f7): slide 7 only shows the owner's live-news press-conference art with premium navy overlay and responsive subject framing; all other slides, controls, routing and content byte-for-byte behaviour preserved. Awaiting owner approval to push/deploy (note: local main is already 4 commits ahead of origin from Tasks 23-25 + platform auto-commits).
+
+---
+Task ID: 27
+Agent: main (Z.ai)
+Task: Deploy owner-approved work (hero slide 7 + webseries) — sync GitHub
+
+Work Log:
+- Owner approval received ("Deploy and make sure everything is up to date in Github"). Platform auto-commit f595f80 (on main) had swept tool-results/upload/worklog Task 26 entry; hero code stayed on feat/hero-slide7-live-news (3e1b9f7), webseries still unmerged on feat/webseries-premium (cd22597).
+- Merged into main with ort strategy, zero conflicts: 006fabb <- feat/webseries-premium (15 files: /webseries/ premium discovery, /api/catalog/series, zeo.ts series gates, 4 hero JPEGs) then d094b9e <- feat/hero-slide7-live-news (5 files: live-news hero+thumb, hero-slides.ts, hero.tsx, optimize script).
+- Pre-push on merged main: bun test 183/183; production build PASS (/webseries ISR 1h, all routes intact).
+- Pushed main acdc1f3 -> d094b9e to GitHub; Vercel auto-deploy live ~50s (verified via scripts/poll_deploy_live.py markers /hero/live-news.jpg + /api/catalog/series -> 200; VERCEL_TOKEN not in env this session, prod-marker polling used instead).
+- Production verification: homepage HTML references hero/live-news.jpg (+ -t) only; image 200 (113,222B); browser (1440x900): slide 7 counter "07 / 07", <img src="/hero/live-news.jpg">, full content (STREAMPLAY PICKS / LIVE CHANNEL / CNN / Live · 24/7 / metadata / description / Watch live + Browse live TV), navy gradient + red accents; slide 1 still /hero/cricket.jpg (regression clean).
+- /webseries/ live: H1 "Big stories. One more episode.", spotlight carousel 01/04 (Carrie + picker), language chips with real counts (EN 2,392...), artwork disclaimer; /api/catalog/series total 5,599; /movies/ title + /api/catalog/movies total 1,459 unchanged.
+
+Stage Summary:
+- DEPLOYED: GitHub main == Vercel production == d094b9e. Hero slide 7 (CNN) shows owner-supplied live-news art; webseries premium discovery live; movies/live-tv/homepage regressions clean. Feature branches kept local for provenance (feat/webseries-premium, feat/hero-slide7-live-news); nothing left unpushed after this worklog commit.
+
+---
+Task ID: 28
+Agent: main (Z.ai)
+Task: Remove custom Admin Token system -> Supabase email/password admin auth (owner-approved scope: Part A; SEO Center Part B remains backlog)
+
+Work Log:
+- Rewrote src/lib/admin-auth.ts: adminTokenOk/adminUnauthorized removed entirely (no fallback/backdoor); added verifyAdmin(req, minRole) — Supabase Auth JWT validation (/auth/v1/user) + server-side admin_roles lookup (SUPABASE_SERVICE_ROLE_KEY preferred, else caller-JWT RLS self-read) + tier enforcement (admin < super_admin); 401/403/503 honest states; selfOrigin SSRF guard untouched. Env reads made lazy so unconfigured deployments test honestly.
+- Gated all 15 admin API routes with verifyAdmin (streams, iptv, 12 SEO routes, new /api/admin/session); super_admin required for GSC connect/disconnect + google-verify POST/DELETE (credential management).
+- New: GET /api/admin/session (server-verified role probe), src/lib/auth/admin-client.ts (useAdminSession + adminFetch — attaches Supabase access token; client never self-declares role), src/components/admin/admin-login.tsx (email/password, show/hide, loading, mapped errors, unauthorized + unconfigured states, no prefilled credentials).
+- UI gates swapped: view-admin, view-iptv, view-seo, seo/metadata-panel, seo/gsc-panel (+ shared.IssueRow adminFetch + fixed pre-existing `const istory` typo + removed its token prop); sessionStorage "streamplay:admin-token" eliminated repo-wide.
+- supabase/sql/setup_admin.sql (moved from schema-admin-roles.sql per owner path): admin_roles table, CHECK(role in admin|super_admin), RLS self-read-only, NO client write policies, first-super-admin bootstrap SQL + revoke + verification queries.
+- Cleanup: ADMIN_TOKEN removed from tracked .env; docs/route-mapping.md + docs/UPGRADE-2026-10.md + schema SQL comments updated; gsc-panel connect/disconnect super_admin-gated in UI; Part B tab stubs reverted from view-seo to keep the tree building (SEO Center Overview/Settings tabs = backlog with the owner's prior SEO spec).
+- Tests: rewrote 3 token-based test files -> verifyAdmin behavior matrix (unconfigured 503 configured:false, missing bearer 401 no-network, bad JWT 401, no role row 403, admin-row ok + tier 403, lookup failure never grants) + source-shape regressions (no ADMIN_TOKEN/adminTokenOk in admin-auth.ts or 6 admin routes; super_admin gate count in google-verify). 192/192 pass.
+- Fixed during migration: admin-client shadowed `data`, view-admin setItems never-type, view-seo loadHistory use-before-declaration, metadata-panel missing import, IssueRow typo.
+- Verification: tsc clean on changed files (repo pre-existing errors untouched); eslint clean; bun test 192/192; production build PASS; walkthrough (dev server): all 3 admin views show the Supabase login gate, invalid login -> "Incorrect email or password.", show/hide works, unauthenticated /api/admin/* -> 401 {"error":"unauthenticated","configured":true}, homepage hero + rails + /movies + sitemap.xml + robots.txt all 200 (regressions clean).
+- NOT done (deferred with owner's SEO spec): Part B SEO Center dashboard/settings/credentials UI, robots.ts migration, global settings application, Google-credentials storage endpoints. NOTE: platform auto-commits b363d75/9de662f captured intermediate route edits on main; feature branch feat/supabase-admin-auth (31b1c20) holds the complete migration commit. NOT pushed, NOT deployed.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/supabase-admin-auth (31b1c20): custom Admin Token system fully removed; admin auth = Supabase signInWithPassword + server-verified admin_roles; zero token fallback. Owner must run supabase/sql/setup_admin.sql + create their user in Supabase Auth + grant super_admin before admin access works (login page honestly says "not an administrator" until then). Awaiting approval to push/deploy.
+
+---
+Task ID: 28-deploy
+Agent: main (Z.ai)
+Task: Owner approved push+deploy of Task 28 Part A (Supabase admin auth); owner ran setup_admin.sql successfully
+
+Work Log:
+- Pre-push on main (already contained 31b1c20 migration + worklog via platform auto-commits): bun test 192/192, production build PASS.
+- Pushed 854623c -> 0a2b6bf; Vercel auto-deploy live (poller: /api/admin/session unauthenticated -> 401 {"error":"unauthenticated","configured":true}; /hero/live-news.jpg still 200).
+- Production regression sweep: / /movies /webseries /live-tv /sitemap.xml /robots.txt /admin all 200.
+- Found + fixed status-mapping wart: Supabase Auth returns 400/403 (not just 401) for malformed tokens; code mapped those to 503 "auth service unavailable" (access still denied, but misleading). Now 400/401/403 -> 401 invalid session; 5xx -> honest 503. 2 new tests (bad_jwt 400 -> 401; genuine 5xx outage -> 503) => 194/194.
+- Pushed 068d89a; production re-verified: bogus bearer -> 401, homepage 200.
+
+Stage Summary:
+- DEPLOYED: Supabase email/password admin auth live on production; ADMIN_TOKEN system gone. Owner next: create their user in Supabase Auth + grant super_admin (bootstrap insert in supabase/sql/setup_admin.sql) to unlock the dashboard.
+
+---
+Task ID: 28-b
+Agent: main (Z.ai)
+Task: Task 28 Part B/C completion — SEO Center Overview+Settings tabs, Google credential storage, dynamic robots.txt
+
+Work Log:
+- New src/lib/seo/google-credentials.ts: server-side credential resolution (DB seo_settings FIRST, env fallback: PAGESPEED_API_KEY / PageSpeed_Insights_API / GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET), maskCredential (••••+last4), validateGoogleCredential (client ID must end .apps.googleusercontent.com; no whitespace; 10–255 chars; "" = clear).
+- New /api/admin/seo/google-settings: GET admin-gated (masked status + source per field, storeAvailable honest), POST super_admin-gated (absent=untouched, ""=clear DB value, value=validate+store; 503 with schema hint when storage unavailable). Responses never echo raw credentials.
+- gsc.ts: oauthClient() (DB-first pair) + async gscReady(); getAccessToken/buildAuthUrl/exchangeCode use it; gsc route + setup hints updated (Settings-tab keys apply immediately, env still needs redeploy). pagespeed route resolves key DB-first.
+- robots.txt migrated: src/app/robots.ts (revalidate 1h) — public catalogue crawlable; /api/, /auth/, /admin, /watch/, /movie/, /show/, /favorites disallowed (trailing-slash prefixes so /movie/ never matches /movies/); Sitemap: registry sitemap. Static public/robots.txt removed (git rm).
+- SEO Center: view-seo now 5 tabs (default Overview). New OverviewPanel: health-score gauge + KPI cards (pages audited, passed/warnings/errors + %, page overrides, last audit + run button), 8 honest breakdown bars (same documented weight model per area: metadata / indexability share / crawl / canonical / content / social / structure / sitemap evidence), quick actions (run audit, page editor, audit details, GSC, settings, open robots/sitemap), technical quick-checks (robots/sitemap/self-canonical %/homepage 200), recent-issues table (top 8 by severity), honest "Not audited yet"/storage-unavailable states — no fabricated numbers anywhere.
+- New SettingsPanel ("Your keys, your control" per owner's reference images): three credential fields with eye toggles + masked saved-state chips (database/env), Save/Clear (super_admin only; read-only note for admin), GSC connect pointer, resolution explainer. Owner's rule honored: StreamPlay provides NO keys.
+- Tests: tests/seo-google-settings.test.ts (17): validation matrix, masking, resolution order (DB>env>none via PostgREST stubs), robots prefix safety (public paths never match; private/play/admin/API all match), source shape (admin/super_admin gates, masked-only responses, no accidental wipes, gscReady wiring). 211/211 total.
+- Docs: route-mapping.md sitemap/robots section updated.
+- Verification: tsc clean (changed files), eslint clean, build PASS (/robots.txt route listed), dev walkthrough: /robots.txt exact content, google-settings 401 unauthenticated, admin gate renders (Supabase email/password), invalid login -> "Incorrect email or password.", new panels present in client chunk (da32a35b…), homepage 200, console clean (HMR only; dev-overlay badge = pre-existing hydration warning). Full in-panel walkthrough needs the owner's super_admin login (no service-role key here; no test users created in the owner's Supabase).
+- Committed on main (owner pre-approved push+deploy in this session). Deploy poller: scripts/poll_deploy_task28a.py.
+
+Stage Summary:
+- SEO Center complete: Overview (honest dashboard) + Audit + Metadata + Search Console + Settings (owner-only keys, masked). Google credentials resolve DB->env server-side; robots.txt dynamic and correctly excludes admin/private/play/API. Owner setup remains: Supabase user + super_admin grant (setup_admin.sql), SEO schema if not yet applied (schema-seo-all-in-one.sql), optionally paste keys in Settings tab.

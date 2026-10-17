@@ -8,7 +8,7 @@
 -- Run this ONCE in the Supabase dashboard → SQL Editor.
 -- Safe to re-run (idempotent). Same trust model as schema-phase2.sql:
 -- RLS + anon role; the anon key lives in server env vars only, and every
--- API route re-checks the ADMIN_TOKEN before touching these tables.
+-- API route verifies the caller's Supabase session + admin role before touching these tables.
 -- ============================================================
 
 -- ------------------------------------------------------------

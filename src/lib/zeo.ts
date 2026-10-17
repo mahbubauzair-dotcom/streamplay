@@ -75,7 +75,7 @@ function saneYear(year: number | null): number | null {
   return year
 }
 
-function movieWhere(q?: string, cat?: string, lang?: string): { sql: string; args: unknown[] } {
+function movieWhere(q?: string, cat?: string, lang?: string, year?: number): { sql: string; args: unknown[] } {
   const clauses: string[] = []
   const args: unknown[] = []
   if (q) {
@@ -89,6 +89,12 @@ function movieWhere(q?: string, cat?: string, lang?: string): { sql: string; arg
   if (lang) {
     clauses.push("lang = ?")
     args.push(lang)
+  }
+  if (year != null) {
+    // filter on the sanitized year so junk upstream years (2086…) can never
+    // match — mirrors saneYear() exactly
+    clauses.push(`(year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} AND year = ?)`)
+    args.push(year)
   }
   return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", args }
 }
@@ -108,6 +114,7 @@ export function queryMovies(params: {
   q?: string
   cat?: string
   lang?: string
+  year?: number
   sort?: string
   page?: number
   limit?: number
@@ -115,7 +122,7 @@ export function queryMovies(params: {
   const db = load()
   const page = Math.max(1, params.page ?? 1)
   const limit = Math.min(120, Math.max(1, params.limit ?? 48))
-  const { sql, args } = movieWhere(params.q, params.cat, params.lang)
+  const { sql, args } = movieWhere(params.q, params.cat, params.lang, params.year)
 
   const total = (
     db.prepare(`SELECT COUNT(*) AS c FROM (SELECT 1 FROM movies ${sql} GROUP BY sort, year)`).get(...args) as { c: number }
@@ -236,6 +243,273 @@ export function getZeoMeta(): VodMetaCounts {
     .prepare(`SELECT lang AS code, COUNT(*) AS count FROM movies WHERE lang IS NOT NULL GROUP BY lang ORDER BY count DESC`)
     .all() as { code: string; count: number }[]
   return { movies, series, episodes, cats, langs }
+}
+
+export interface MovieFacets {
+  categories: { name: string; count: number }[]
+  languages: { code: string; count: number }[]
+  years: { year: number; count: number }[]
+  countries: { name: string; count: number }[]
+}
+
+/**
+ * Public movies pool for /movies/ — the SAME eligibility the SEO registry
+ * applies to movie detail pages (one representative per distinct (title,
+ * year), poster present, sane year, name length >= 2, any quality label).
+ * Keeping the discovery page on this pool means every card links to a real
+ * public detail route and counts always match reality. Keep the gates in
+ * sync with buildRegistry() in src/lib/seo/registry.ts (MOVIE_NAME_MIN = 2).
+ */
+const MOVIE_NAME_MIN = 2
+
+/** User filters applied on the representative (post-dedupe, post-gate) row —
+ *  this mirrors the facet grouping exactly, so filtering by a facet value
+ *  always returns exactly the facet count. */
+function publicMovieWhere(q?: string, cat?: string, lang?: string, year?: number): { sql: string; args: unknown[] } {
+  const clauses: string[] = []
+  const args: unknown[] = []
+  if (q) {
+    clauses.push("name LIKE ? ESCAPE '\\'")
+    args.push(`%${escapeLike(q.trim())}%`)
+  }
+  if (cat) {
+    clauses.push("cat = ?")
+    args.push(cat)
+  }
+  if (lang) {
+    clauses.push("lang = ?")
+    args.push(lang)
+  }
+  if (year != null) {
+    clauses.push("year = ?")
+    args.push(year)
+  }
+  return { sql: clauses.length ? ` AND ${clauses.join(" AND ")}` : "", args }
+}
+
+function publicMovieBase(filter: { sql: string; args: unknown[] }): { sql: string; args: unknown[] } {
+  const saneExpr = `CASE WHEN year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} THEN year ELSE NULL END`
+  return {
+    sql: `WITH base AS (
+       SELECT id, name, sort, year, quality, lang, cat, ext, logo,
+         ${DEDUPE_RANK} AS rn,
+         MAX(CASE WHEN quality IS NOT NULL AND quality != '' THEN quality END) OVER (PARTITION BY sort, year) AS best_quality
+       FROM movies
+     )
+     SELECT id, name, sort, year, quality, lang, cat, ext, logo
+     FROM base
+     WHERE rn = 1
+       AND logo != ''
+       AND ${saneExpr} IS NOT NULL
+       AND LENGTH(TRIM(name)) >= ${MOVIE_NAME_MIN}
+       AND best_quality IS NOT NULL${filter.sql}`,
+    args: filter.args,
+  }
+}
+
+export function queryPublicMovies(params: {
+  q?: string
+  cat?: string
+  lang?: string
+  year?: number
+  sort?: string
+  page?: number
+  limit?: number
+}): { items: VodMovieRow[]; total: number; page: number; limit: number } {
+  const db = load()
+  const page = Math.max(1, params.page ?? 1)
+  const limit = Math.min(120, Math.max(1, params.limit ?? 48))
+  const filter = publicMovieWhere(params.q, params.cat, params.lang, params.year)
+  const base = publicMovieBase(filter)
+
+  const total = (
+    db.prepare(`SELECT COUNT(*) AS c FROM (${base.sql})`).get(...base.args) as { c: number }
+  ).c
+
+  let order = `year DESC, name ASC` // newest first (year is non-null in this pool)
+  if (params.sort === "az") order = "name COLLATE NOCASE ASC"
+  else if (params.sort === "za") order = "name COLLATE NOCASE DESC"
+  else if (params.sort === "oldest") order = "year ASC, name COLLATE NOCASE ASC"
+
+  const rows = db
+    .prepare(`SELECT * FROM (${base.sql}) ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .all(...base.args, limit, (page - 1) * limit) as VodMovieRow[]
+
+  return { items: rows.map((r) => ({ ...r, year: saneYear(r.year) })), total, page, limit }
+}
+
+/**
+ * Facet counts for the /movies/ discovery page, computed over the SAME
+ * eligible public pool the grid browses (queryPublicMovies) — so chip
+ * counts always match what filtering actually returns. The zeo dataset
+ * carries no country column, so `countries` is always [] and any country
+ * UI must stay hidden (no invented metadata).
+ */
+export function movieFacets(): MovieFacets {
+  const db = load()
+  const base = publicMovieBase({ sql: "", args: [] })
+  const cats = db
+    .prepare(`SELECT cat AS name, COUNT(*) AS count FROM (${base.sql}) GROUP BY cat ORDER BY count DESC, name ASC`)
+    .all(...base.args) as { name: string; count: number }[]
+  const langs = db
+    .prepare(
+      `SELECT lang AS code, COUNT(*) AS count FROM (${base.sql}) WHERE lang IS NOT NULL GROUP BY lang ORDER BY count DESC, code ASC`
+    )
+    .all(...base.args) as { code: string; count: number }[]
+  const years = db
+    .prepare(
+      `SELECT year, COUNT(*) AS count FROM (${base.sql}) GROUP BY year ORDER BY year DESC`
+    )
+    .all(...base.args) as { year: number; count: number }[]
+  return { categories: cats, languages: langs, years, countries: [] }
+}
+
+// ---------- public series pool (used by /webseries/) ----------
+
+/**
+ * Public series pool for /webseries/ — the SAME eligibility the SEO registry
+ * applies to series detail pages (poster + eps > 0 + plausible year + name
+ * length >= 3; keep in sync with buildRegistry() in src/lib/seo/registry.ts,
+ * SERIES_NAME_MIN). Season counts come from the real episodes table
+ * (COUNT(DISTINCT season) per sid); series without episode rows carry
+ * seasons: null and never enter a season collection — nothing is invented.
+ */
+const SERIES_NAME_MIN = 3
+
+export interface PublicSeriesRow {
+  id: number
+  name: string
+  year: number | null
+  langs: string | null
+  eps: number
+  logo: string
+  /** real season count from the episodes table; null when no episode rows exist */
+  seasons: number | null
+}
+
+const globalForSeriesPool = globalThis as unknown as {
+  __streamPlaySeriesSeasons?: Map<number, number>
+  __streamPlaySeriesPool?: PublicSeriesRow[]
+}
+
+function seriesSeasonCounts(): Map<number, number> {
+  if (globalForSeriesPool.__streamPlaySeriesSeasons) {
+    return globalForSeriesPool.__streamPlaySeriesSeasons
+  }
+  const rows = load()
+    .prepare(`SELECT sid, COUNT(DISTINCT season) AS s FROM episodes GROUP BY sid`)
+    .all() as Array<{ sid: number; s: number }>
+  const map = new Map(rows.map((r) => [r.sid, r.s]))
+  globalForSeriesPool.__streamPlaySeriesSeasons = map
+  return map
+}
+
+/** Eligible series pool, computed once per process (the dataset is immutable
+ *  at runtime) and reused by queryPublicSeries / seriesFacets. */
+function publicSeriesPool(): PublicSeriesRow[] {
+  if (globalForSeriesPool.__streamPlaySeriesPool) return globalForSeriesPool.__streamPlaySeriesPool
+  const rows = load()
+    .prepare(
+      `SELECT id, name, year, langs, eps, logo FROM series
+       WHERE logo != '' AND eps > 0
+         AND year IS NOT NULL AND year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR}
+         AND LENGTH(TRIM(name)) >= ${SERIES_NAME_MIN}`
+    )
+    .all() as Array<Omit<PublicSeriesRow, "seasons">>
+  const seasons = seriesSeasonCounts()
+  const pool = rows
+    .map((r) => ({ ...r, year: saneYear(r.year) }))
+    .map((r) => ({ ...r, seasons: seasons.get(r.id) ?? null }))
+  globalForSeriesPool.__streamPlaySeriesPool = pool
+  return pool
+}
+
+export function queryPublicSeries(params: {
+  q?: string
+  lang?: string
+  year?: number
+  seasons?: number
+  /** "title" (A–Z, default) | "year" (newest first) */
+  sort?: string
+  page?: number
+  limit?: number
+}): { items: PublicSeriesRow[]; total: number; page: number; limit: number } {
+  const page = Math.max(1, params.page ?? 1)
+  const limit = Math.min(120, Math.max(1, params.limit ?? 48))
+
+  const q = params.q?.trim().toLowerCase()
+  const rows = publicSeriesPool().filter((r) => {
+    if (q && !r.name.toLowerCase().includes(q)) return false
+    if (params.lang && !(r.langs ?? "").split(",").map((c) => c.trim()).includes(params.lang)) return false
+    if (params.year != null && r.year !== params.year) return false
+    if (params.seasons != null && r.seasons !== params.seasons) return false
+    return true
+  })
+
+  // deterministic ordering independent of JS collation (id tiebreak keeps
+  // pages stable across processes, so pagination never skips/repeats)
+  const byName = (a: PublicSeriesRow, b: PublicSeriesRow) => {
+    const an = a.name.toLowerCase()
+    const bn = b.name.toLowerCase()
+    return an < bn ? -1 : an > bn ? 1 : a.id - b.id
+  }
+  if (params.sort === "year") {
+    rows.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || byName(a, b))
+  } else {
+    rows.sort(byName)
+  }
+
+  const total = rows.length
+  const items = rows.slice((page - 1) * limit, (page - 1) * limit + limit)
+  return { items, total, page, limit }
+}
+
+/** Exact-name lookup in the eligible pool (lowest id wins on title ties). */
+export function findPublicSeriesByTitle(name: string): PublicSeriesRow | null {
+  const target = name.trim().toLowerCase()
+  let best: PublicSeriesRow | null = null
+  for (const r of publicSeriesPool()) {
+    if (r.name.toLowerCase() === target && (!best || r.id < best.id)) best = r
+  }
+  return best
+}
+
+export interface SeriesFacets {
+  languages: { code: string; count: number }[]
+  years: { year: number; count: number }[]
+  /** real per-series season counts over the eligible pool (1 season, 2 seasons, …) */
+  seasons: { seasons: number; count: number }[]
+}
+
+/**
+ * Facet counts for /webseries/ over the SAME eligible pool the grid browses
+ * (queryPublicSeries) — chip counts always match what filtering actually
+ * returns. Languages honour the CSV `langs` column: a bilingual row counts
+ * toward each of its codes and the language filter matches the same rows.
+ * There is NO country facet — the dataset carries no production-country
+ * metadata and audio language is not a country, so no country UI is rendered.
+ */
+export function seriesFacets(): SeriesFacets {
+  const pool = publicSeriesPool()
+  const langs = new Map<string, number>()
+  const years = new Map<number, number>()
+  const seasonCounts = new Map<number, number>()
+  for (const r of pool) {
+    for (const code of (r.langs ?? "").split(",").map((c) => c.trim()).filter(Boolean)) {
+      langs.set(code, (langs.get(code) ?? 0) + 1)
+    }
+    if (r.year != null) years.set(r.year, (years.get(r.year) ?? 0) + 1)
+    if (r.seasons != null) seasonCounts.set(r.seasons, (seasonCounts.get(r.seasons) ?? 0) + 1)
+  }
+  return {
+    languages: [...langs.entries()]
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : 1)),
+    years: [...years.entries()].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year),
+    seasons: [...seasonCounts.entries()]
+      .map(([seasons, count]) => ({ seasons, count }))
+      .sort((a, b) => a.seasons - b.seasons),
+  }
 }
 
 // ---------- poster-host allowlist (used by /api/logo-proxy) ----------

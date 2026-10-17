@@ -104,6 +104,9 @@ export interface SafeFetchResult {
   error?: string
   elapsedMs: number
   contentType: string
+  /** X-Robots-Tag response header value ("" when absent). Google honours this
+   * on top of meta robots — a noindex here hides the page from search. */
+  xRobotsTag: string
 }
 
 /**
@@ -134,6 +137,7 @@ export async function safeFetch(
         crossOriginRedirect,
         error: check.reason,
         contentType: "",
+        xRobotsTag: "",
         elapsedMs: Date.now() - started,
       }
     }
@@ -158,6 +162,7 @@ export async function safeFetch(
         crossOriginRedirect,
         error: e instanceof Error && e.name === "AbortError" ? `timeout after ${timeoutMs}ms` : "network error",
         contentType: "",
+        xRobotsTag: "",
         elapsedMs: Date.now() - started,
       }
     }
@@ -166,12 +171,12 @@ export async function safeFetch(
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location")
       if (!loc) {
-        return { ok: false, status: res.status, finalUrl: current, body: null, redirected: hop > 0, crossOriginRedirect, error: "redirect without location", contentType: "", elapsedMs: Date.now() - started }
+        return { ok: false, status: res.status, finalUrl: current, body: null, redirected: hop > 0, crossOriginRedirect, error: "redirect without location", contentType: "", xRobotsTag: "", elapsedMs: Date.now() - started }
       }
       const next = new URL(loc, current).toString()
       if (new URL(next).origin !== new URL(origin).origin) {
         crossOriginRedirect = true
-        return { ok: false, status: res.status, finalUrl: next, body: null, redirected: true, crossOriginRedirect, error: "redirects off-site", contentType: "", elapsedMs: Date.now() - started }
+        return { ok: false, status: res.status, finalUrl: next, body: null, redirected: true, crossOriginRedirect, error: "redirects off-site", contentType: "", xRobotsTag: "", elapsedMs: Date.now() - started }
       }
       current = next
       continue
@@ -191,9 +196,10 @@ export async function safeFetch(
       redirected: hop > 0,
       crossOriginRedirect,
       contentType: ct,
+      xRobotsTag: res.headers.get("x-robots-tag") ?? "",
       elapsedMs: Date.now() - started,
     }
   }
 
-  return { ok: false, status: 0, finalUrl: current, body: null, redirected: true, crossOriginRedirect, error: "too many redirects", contentType: "", elapsedMs: Date.now() - started }
+  return { ok: false, status: 0, finalUrl: current, body: null, redirected: true, crossOriginRedirect, error: "too many redirects", contentType: "", xRobotsTag: "", elapsedMs: Date.now() - started }
 }

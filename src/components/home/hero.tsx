@@ -137,8 +137,10 @@ export function SpotlightHero() {
                 decoding="async"
                 className={cn(
                   "absolute right-0 top-0 h-full object-cover",
-                  s.portrait ? "w-[57%] object-[center_23%] opacity-80" : "w-[77%] object-[center_35%]",
-                  "max-[760px]:left-0 max-[760px]:h-[64%] max-[760px]:w-full max-[760px]:object-[center_20%]"
+                  s.portrait ? "w-[57%] opacity-80" : "w-[77%]",
+                  s.heroPos?.desktop ?? (s.portrait ? "object-[center_23%]" : "object-[center_35%]"),
+                  "max-[760px]:left-0 max-[760px]:h-[64%] max-[760px]:w-full",
+                  s.heroPos?.mobile ?? "max-[760px]:object-[center_20%]"
                 )}
               />
               {/* readability shades — desktop horizontal / mobile vertical */}

@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
-import { PublicShell, PageIntro, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
-import { buildRegistry, getMovieRecord } from "@/lib/seo/registry";
+import { PublicShell } from "@/components/public/public-shell";
+import { MoviesHero } from "@/components/movies/movies-hero";
+import { MoviesDiscovery } from "@/components/movies/movies-discovery";
+import { buildRegistry } from "@/lib/seo/registry";
 import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
-import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
+import { breadcrumbLd, collectionLd, jsonLdScript } from "@/lib/seo/jsonld";
+import { listMovies, movieFacets } from "@/lib/movies-list";
 
 export const revalidate = 3600;
 
 const ENTRY_INDEX = 1; // /movies/ landing in registry.landings
+const PAGE_SIZE = 12;
+
+// Approved design copy — rendered by the hero into the final HTML.
+const HERO_SUBTITLE = "Explore movies by category, language and release year.";
 
 export async function generateMetadata(): Promise<Metadata> {
   return publicPageMetadata(buildRegistry().landings[ENTRY_INDEX]);
@@ -16,55 +23,46 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function MoviesPage() {
   const reg = buildRegistry();
   const entry = reg.landings[ENTRY_INDEX];
-  const featured = [...reg.movies]
-    .sort((a, b) => a.title.localeCompare(b.title))
-    .slice(0, 48);
+  const facets = movieFacets();
+  const initial = listMovies({ sort: "title", page: 1, limit: PAGE_SIZE });
+
+  // JSON-LD ItemList carries ONLY real movies that have a real public detail
+  // route in the registry (name + canonical URL). Anything else is omitted —
+  // structured data is never invented.
+  const listItems = initial.items
+    .map((m) => {
+      const e = reg.movies.find((x) => x.movieId === m.id);
+      return e ? { name: e.h1, url: e.canonical } : null;
+    })
+    .filter((x): x is { name: string; url: string } => x !== null);
 
   return (
     <PublicShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(
-        breadcrumbLd([
-          { name: "Home", url: absoluteUrl("/") },
-          { name: "Movies", url: entry.canonical },
-        ])
-      )} />
-      <PageIntro
-        h1={entry.h1}
-        crumbs={[{ name: "Home", href: "/" }, { name: "Movies", href: "/movies/" }]}
-        lede={
-          <>
-            Explore {reg.counts.moviesEligible.toLocaleString("en-US")} featured movies from the
-            StreamPlay catalog — every title below has full details, artwork and verified streaming
-            quality. The complete library of {reg.counts.moviesTotalGroups.toLocaleString("en-US")}{" "}
-            movies is available inside the{" "}
-            <a className="underline underline-offset-2 hover:text-white" href="/#/movies">
-              StreamPlay app
-            </a>
-            .
-          </>
-        }
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLdScript(
+          breadcrumbLd([
+            { name: "Home", url: absoluteUrl("/") },
+            { name: "Movies", url: entry.canonical },
+          ])
+        )}
       />
-      <GridWrap>
-        <CardGrid>
-          {featured.map((e) => {
-            const m = getMovieRecord(e.movieId!);
-            return (
-              <PosterCard
-                key={e.slug}
-                href={e.url}
-                title={e.h1}
-                sub={m?.quality ? `${m.quality}${m.lang ? ` · ${m.lang}` : ""}` : undefined}
-                img={e.ogImage}
-              />
-            );
-          })}
-        </CardGrid>
-        <SectionNote>
-          Movie details on StreamPlay are generated from verified catalog fields (title, release
-          year, category, audio language, streaming quality and artwork). Titles highlighted here
-          carry complete quality metadata; playback happens inside the StreamPlay app.
-        </SectionNote>
-      </GridWrap>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLdScript(
+          collectionLd({
+            name: entry.h1,
+            description: entry.description,
+            url: entry.canonical,
+            items: listItems,
+          })
+        )}
+      />
+
+      <div className="mx-auto max-w-[1360px] px-4 pb-20 pt-6 md:px-[clamp(16px,4vw,52px)] md:pt-8">
+        <MoviesHero title={entry.h1} subtitle={HERO_SUBTITLE} />
+        <MoviesDiscovery facets={facets} initialItems={initial.items} initialTotal={initial.total} />
+      </div>
     </PublicShell>
   );
 }

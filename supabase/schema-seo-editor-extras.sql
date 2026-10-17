@@ -29,7 +29,7 @@ alter table public.seo_metadata_versions enable row level security;
 
 -- Same access model as schema-seo-metadata.sql: the anon key is server-side
 -- only (never shipped to the browser) and every API route requires
--- ADMIN_TOKEN. schema-seo-lockdown.sql tightens this when the owner adds
+-- the admin gate. schema-seo-lockdown.sql tightens this when the owner adds
 -- SUPABASE_SERVICE_ROLE_KEY.
 drop policy if exists "server-side full access" on public.seo_metadata_versions;
 create policy "server-side full access"
