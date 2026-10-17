@@ -364,6 +364,154 @@ export function movieFacets(): MovieFacets {
   return { categories: cats, languages: langs, years, countries: [] }
 }
 
+// ---------- public series pool (used by /webseries/) ----------
+
+/**
+ * Public series pool for /webseries/ — the SAME eligibility the SEO registry
+ * applies to series detail pages (poster + eps > 0 + plausible year + name
+ * length >= 3; keep in sync with buildRegistry() in src/lib/seo/registry.ts,
+ * SERIES_NAME_MIN). Season counts come from the real episodes table
+ * (COUNT(DISTINCT season) per sid); series without episode rows carry
+ * seasons: null and never enter a season collection — nothing is invented.
+ */
+const SERIES_NAME_MIN = 3
+
+export interface PublicSeriesRow {
+  id: number
+  name: string
+  year: number | null
+  langs: string | null
+  eps: number
+  logo: string
+  /** real season count from the episodes table; null when no episode rows exist */
+  seasons: number | null
+}
+
+const globalForSeriesPool = globalThis as unknown as {
+  __streamPlaySeriesSeasons?: Map<number, number>
+  __streamPlaySeriesPool?: PublicSeriesRow[]
+}
+
+function seriesSeasonCounts(): Map<number, number> {
+  if (globalForSeriesPool.__streamPlaySeriesSeasons) {
+    return globalForSeriesPool.__streamPlaySeriesSeasons
+  }
+  const rows = load()
+    .prepare(`SELECT sid, COUNT(DISTINCT season) AS s FROM episodes GROUP BY sid`)
+    .all() as Array<{ sid: number; s: number }>
+  const map = new Map(rows.map((r) => [r.sid, r.s]))
+  globalForSeriesPool.__streamPlaySeriesSeasons = map
+  return map
+}
+
+/** Eligible series pool, computed once per process (the dataset is immutable
+ *  at runtime) and reused by queryPublicSeries / seriesFacets. */
+function publicSeriesPool(): PublicSeriesRow[] {
+  if (globalForSeriesPool.__streamPlaySeriesPool) return globalForSeriesPool.__streamPlaySeriesPool
+  const rows = load()
+    .prepare(
+      `SELECT id, name, year, langs, eps, logo FROM series
+       WHERE logo != '' AND eps > 0
+         AND year IS NOT NULL AND year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR}
+         AND LENGTH(TRIM(name)) >= ${SERIES_NAME_MIN}`
+    )
+    .all() as Array<Omit<PublicSeriesRow, "seasons">>
+  const seasons = seriesSeasonCounts()
+  const pool = rows
+    .map((r) => ({ ...r, year: saneYear(r.year) }))
+    .map((r) => ({ ...r, seasons: seasons.get(r.id) ?? null }))
+  globalForSeriesPool.__streamPlaySeriesPool = pool
+  return pool
+}
+
+export function queryPublicSeries(params: {
+  q?: string
+  lang?: string
+  year?: number
+  seasons?: number
+  /** "title" (A–Z, default) | "year" (newest first) */
+  sort?: string
+  page?: number
+  limit?: number
+}): { items: PublicSeriesRow[]; total: number; page: number; limit: number } {
+  const page = Math.max(1, params.page ?? 1)
+  const limit = Math.min(120, Math.max(1, params.limit ?? 48))
+
+  const q = params.q?.trim().toLowerCase()
+  const rows = publicSeriesPool().filter((r) => {
+    if (q && !r.name.toLowerCase().includes(q)) return false
+    if (params.lang && !(r.langs ?? "").split(",").map((c) => c.trim()).includes(params.lang)) return false
+    if (params.year != null && r.year !== params.year) return false
+    if (params.seasons != null && r.seasons !== params.seasons) return false
+    return true
+  })
+
+  // deterministic ordering independent of JS collation (id tiebreak keeps
+  // pages stable across processes, so pagination never skips/repeats)
+  const byName = (a: PublicSeriesRow, b: PublicSeriesRow) => {
+    const an = a.name.toLowerCase()
+    const bn = b.name.toLowerCase()
+    return an < bn ? -1 : an > bn ? 1 : a.id - b.id
+  }
+  if (params.sort === "year") {
+    rows.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || byName(a, b))
+  } else {
+    rows.sort(byName)
+  }
+
+  const total = rows.length
+  const items = rows.slice((page - 1) * limit, (page - 1) * limit + limit)
+  return { items, total, page, limit }
+}
+
+/** Exact-name lookup in the eligible pool (lowest id wins on title ties). */
+export function findPublicSeriesByTitle(name: string): PublicSeriesRow | null {
+  const target = name.trim().toLowerCase()
+  let best: PublicSeriesRow | null = null
+  for (const r of publicSeriesPool()) {
+    if (r.name.toLowerCase() === target && (!best || r.id < best.id)) best = r
+  }
+  return best
+}
+
+export interface SeriesFacets {
+  languages: { code: string; count: number }[]
+  years: { year: number; count: number }[]
+  /** real per-series season counts over the eligible pool (1 season, 2 seasons, …) */
+  seasons: { seasons: number; count: number }[]
+}
+
+/**
+ * Facet counts for /webseries/ over the SAME eligible pool the grid browses
+ * (queryPublicSeries) — chip counts always match what filtering actually
+ * returns. Languages honour the CSV `langs` column: a bilingual row counts
+ * toward each of its codes and the language filter matches the same rows.
+ * There is NO country facet — the dataset carries no production-country
+ * metadata and audio language is not a country, so no country UI is rendered.
+ */
+export function seriesFacets(): SeriesFacets {
+  const pool = publicSeriesPool()
+  const langs = new Map<string, number>()
+  const years = new Map<number, number>()
+  const seasonCounts = new Map<number, number>()
+  for (const r of pool) {
+    for (const code of (r.langs ?? "").split(",").map((c) => c.trim()).filter(Boolean)) {
+      langs.set(code, (langs.get(code) ?? 0) + 1)
+    }
+    if (r.year != null) years.set(r.year, (years.get(r.year) ?? 0) + 1)
+    if (r.seasons != null) seasonCounts.set(r.seasons, (seasonCounts.get(r.seasons) ?? 0) + 1)
+  }
+  return {
+    languages: [...langs.entries()]
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : 1)),
+    years: [...years.entries()].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year),
+    seasons: [...seasonCounts.entries()]
+      .map(([seasons, count]) => ({ seasons, count }))
+      .sort((a, b) => a.seasons - b.seasons),
+  }
+}
+
 // ---------- poster-host allowlist (used by /api/logo-proxy) ----------
 
 const globalForVodLogoHosts = globalThis as unknown as {

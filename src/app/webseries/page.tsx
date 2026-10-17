@@ -1,13 +1,26 @@
 import type { Metadata } from "next";
-import { PublicShell, PageIntro, CardGrid, PosterCard, SectionNote, GridWrap } from "@/components/public/public-shell";
-import { buildRegistry, featuredSeriesEntries } from "@/lib/seo/registry";
+import { PublicShell } from "@/components/public/public-shell";
+import { WebseriesHero } from "@/components/webseries/webseries-hero";
+import { WebseriesDiscovery } from "@/components/webseries/webseries-discovery";
+import { buildRegistry } from "@/lib/seo/registry";
 import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
-import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
+import { breadcrumbLd, collectionLd, jsonLdScript } from "@/lib/seo/jsonld";
+import { listSeries, seriesFacets, spotlightSlides } from "@/lib/series-list";
 
 export const revalidate = 3600;
 
 const ENTRY_INDEX = 2; // /webseries/ landing in registry.landings
+const PAGE_SIZE = 12;
+
+// Approved design copy — rendered by the hero into the final HTML.
+const HERO_SUBTITLE =
+  "Discover web series and TV shows. Explore languages, seasons and episodes to find your next story.";
+
+// Owner-supplied spotlight artwork titles (baked into the images). A slide
+// links to a series detail page ONLY when the title matches a real catalogue
+// series — see spotlightSlides(); everything else stays an honest label.
+const SPOTLIGHT_TITLES = ["Carrie", "The Traitors (Telugu)", "Lanterns", "WAR"] as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   return publicPageMetadata(buildRegistry().landings[ENTRY_INDEX]);
@@ -16,51 +29,47 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function WebseriesPage() {
   const reg = buildRegistry();
   const entry = reg.landings[ENTRY_INDEX];
-  // English/Latin-script titles first, largest catalogs first — the previous
-  // Z→A sort surfaced CJK/Arabic originals at the top of the wall.
-  const featured = featuredSeriesEntries(reg.series);
+  const facets = seriesFacets();
+  const initial = listSeries({ sort: "title", page: 1, limit: PAGE_SIZE });
+  const slides = spotlightSlides(SPOTLIGHT_TITLES);
+
+  // JSON-LD ItemList carries ONLY real series that have a real public detail
+  // route in the registry (name + canonical URL). Anything else is omitted —
+  // structured data is never invented.
+  const listItems = initial.items
+    .map((s) => {
+      const e = reg.series.find((x) => x.seriesId === s.id);
+      return e ? { name: e.h1, url: e.canonical } : null;
+    })
+    .filter((x): x is { name: string; url: string } => x !== null);
 
   return (
     <PublicShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(
-        breadcrumbLd([
-          { name: "Home", url: absoluteUrl("/") },
-          { name: "Webseries", url: entry.canonical },
-        ])
-      )} />
-      <PageIntro
-        h1={entry.h1}
-        crumbs={[{ name: "Home", href: "/" }, { name: "Webseries", href: "/webseries/" }]}
-        lede={
-          <>
-            Discover {reg.counts.seriesEligible.toLocaleString("en-US")} TV series from the
-            StreamPlay catalog with full episode information — season counts and episode lists come
-            straight from the catalog. Browse every show inside the{" "}
-            <a className="underline underline-offset-2 hover:text-white" href="/#/series">
-              StreamPlay app
-            </a>
-            .
-          </>
-        }
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLdScript(
+          breadcrumbLd([
+            { name: "Home", url: absoluteUrl("/") },
+            { name: "Web Series", url: entry.canonical },
+          ])
+        )}
       />
-      <GridWrap>
-        <CardGrid>
-          {featured.map((e) => (
-            <PosterCard
-              key={e.slug}
-              href={e.url}
-              title={e.h1}
-              sub={e.eps != null ? `${e.eps} episode${e.eps === 1 ? "" : "s"}` : undefined}
-              img={e.ogImage}
-            />
-          ))}
-        </CardGrid>
-        <SectionNote>
-          Series information is generated from verified catalog fields (title, release year,
-          languages, episode and season counts, artwork). Episode availability inside the player may
-          vary — check the show page in the app for the current list.
-        </SectionNote>
-      </GridWrap>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLdScript(
+          collectionLd({
+            name: entry.h1,
+            description: entry.description,
+            url: entry.canonical,
+            items: listItems,
+          })
+        )}
+      />
+
+      <div className="mx-auto max-w-[1360px] px-4 pb-20 pt-6 md:px-[clamp(16px,4vw,52px)] md:pt-8">
+        <WebseriesHero title={entry.h1} subtitle={HERO_SUBTITLE} slides={slides} />
+        <WebseriesDiscovery facets={facets} initialItems={initial.items} initialTotal={initial.total} />
+      </div>
     </PublicShell>
   );
 }
