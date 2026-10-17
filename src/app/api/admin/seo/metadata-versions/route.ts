@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth"
+import { verifyAdmin, adminAuthzError } from "@/lib/admin-auth"
 import { listMetadataVersions } from "@/lib/seo/store"
 
 export const runtime = "nodejs"
@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic"
  */
 
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
 
   const url = req.nextUrl.searchParams.get("url")?.trim() ?? ""
   if (!url) return NextResponse.json({ error: "url query param required" }, { status: 400 })

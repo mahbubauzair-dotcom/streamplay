@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth";
+import { verifyAdmin, adminAuthzError } from "@/lib/admin-auth";
 import { buildRegistry } from "@/lib/seo/registry";
 import { effectiveForEntry, invalidateOverrideCache, overrideStoreAvailable } from "@/lib/seo/effective-metadata";
 import { upsertMetadataOverride } from "@/lib/seo/store";
@@ -46,7 +46,8 @@ interface BulkProposal {
 }
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   let body: { mode?: string; urls?: string[]; confirm?: boolean };
   try {

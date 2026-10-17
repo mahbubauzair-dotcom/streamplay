@@ -6,32 +6,20 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 /**
- * Admin stream panel API — token-gated via the ADMIN_TOKEN env var.
+ * Admin stream panel API — Supabase admin-role gated (see lib/admin-auth.ts).
  *
  *   GET  /api/admin/streams?q=...&page=1     search the directory (incl. hidden)
  *   POST /api/admin/streams                  { channelId, action } where action is
  *                                            "unlist" | "restore" | "probe"
  *
- * If ADMIN_TOKEN is not set the API reports itself as not configured instead
- * of pretending to work — the panel then shows setup instructions.
+ * If Supabase admin auth is not configured the API reports itself as not
+ * configured instead of pretending to work — the panel then shows setup steps.
  */
-
-function tokenOk(req: NextRequest): boolean {
-  const token = process.env.ADMIN_TOKEN
-  if (!token) return false
-  const header = req.headers.get("authorization") ?? ""
-  return header === `Bearer ${token}`
-}
-
-function unauthorized() {
-  return NextResponse.json(
-    { error: "unauthorized", configured: Boolean(process.env.ADMIN_TOKEN) },
-    { status: 401 }
-  )
-}
+import { verifyAdmin, adminAuthzError } from "@/lib/admin-auth"
 
 export async function GET(req: NextRequest) {
-  if (!tokenOk(req)) return unauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
   const sp = req.nextUrl.searchParams
   const result: QueryResult = queryChannels({
     q: sp.get("q") ?? undefined,
@@ -48,7 +36,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!tokenOk(req)) return unauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
   let body: { channelId?: string; action?: string }
   try {
     body = (await req.json()) as typeof body

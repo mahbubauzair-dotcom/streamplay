@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth";
+import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth";
 import { fetchReport, resolveProperty, validateCriteria } from "@/lib/seo/gsc";
 
 export const runtime = "nodejs";
@@ -19,7 +19,8 @@ export const maxDuration = 60;
  * property, range and retrieval time are always attached.
  */
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   let body: Record<string, unknown>;
   try {

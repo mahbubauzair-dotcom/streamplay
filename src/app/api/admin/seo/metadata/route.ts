@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth";
+import { verifyAdmin, adminAuthzError } from "@/lib/admin-auth";
 import {
   buildRegistry,
   type RegistryEntry,
@@ -42,7 +42,8 @@ export const maxDuration = 60;
  */
 
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   const sp = req.nextUrl.searchParams;
   const q = (sp.get("q") ?? "").trim().toLowerCase();
@@ -154,7 +155,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   let body: Record<string, unknown>;
   try {
@@ -238,7 +240,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   const url = req.nextUrl.searchParams.get("url") ?? "";
   if (!url) return NextResponse.json({ error: "url query param required" }, { status: 400 });

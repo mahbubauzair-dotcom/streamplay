@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized } from "@/lib/admin-auth";
+import { verifyAdmin, adminAuthzError } from "@/lib/admin-auth";
 import { buildRegistry } from "@/lib/seo/registry";
 import { auditMetadata } from "@/lib/seo/metadata-audit";
 
@@ -9,10 +9,11 @@ export const maxDuration = 60;
  * Admin-only metadata content manifest (spec Part 13): every eligible
  * indexable URL with its metadata, source fields, generation status and
  * duplicate-check results, plus the audit report and exclusion summary.
- * Gated by the same Bearer ADMIN_TOKEN as the rest of /api/admin/*.
+ * Gated by Supabase admin authorization (verifyAdmin) like the rest of /api/admin/*.
  */
-export function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+export async function GET(req: NextRequest) {
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   const reg = buildRegistry();
   const audit = auditMetadata();

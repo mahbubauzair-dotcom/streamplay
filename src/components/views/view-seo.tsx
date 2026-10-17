@@ -42,8 +42,12 @@ import { Card, CardTitle, IssueRow, Note, StatCard, fmtTime, type Issue, type Se
 import { computeSiteScore, type PageStatus } from "@/lib/seo/score"
 import { MetadataPanel } from "@/components/seo/metadata-panel"
 import { GscPanel } from "@/components/seo/gsc-panel"
+import { OverviewPanel } from "@/components/seo/overview-panel"
+import { SettingsPanel } from "@/components/seo/settings-panel"
+import { AdminLogin } from "@/components/admin/admin-login"
+import { useAdminSession, adminFetch, type AdminRole } from "@/lib/auth/admin-client"
 
-const TOKEN_KEY = "streamplay:admin-token"
+export type TabKey = "overview" | "audit" | "metadata" | "gsc" | "settings"
 
 // ---------- types mirroring the API ----------
 
@@ -190,10 +194,9 @@ export function comparableDelta(now: Scan, prev?: Scan): string | undefined {
 // ---------- main component ----------
 
 export function ViewSeo() {
-  const [token, setToken] = useState("")
-  const [authed, setAuthed] = useState<boolean | null>(null)
-  const [notConfigured, setNotConfigured] = useState(false)
-  const [tab, setTab] = useState<"audit" | "metadata" | "gsc">("audit")
+  const session = useAdminSession()
+  const role: AdminRole | null = session.role
+  const [tab, setTab] = useState<TabKey>("overview")
 
   const [scanning, setScanning] = useState(false)
   const [lastScan, setLastScan] = useState<QuickScanResponse | null>(null)
@@ -228,30 +231,26 @@ export function ViewSeo() {
   const issuesRef = useRef<HTMLDivElement>(null)
   const stopRef = useRef(false)
 
-  const auth = useCallback((t: string) => ({ Authorization: `Bearer ${t}` }), [])
-
+  const authEffectRan = useRef(false)
   useEffect(() => {
-    // deferred one tick: reads sessionStorage + probes the admin API without
-    // cascading renders during the effect pass (react-hooks rule)
+    if (session.state !== "ready" || authEffectRan.current) return
+    authEffectRan.current = true
     queueMicrotask(() => {
-      const saved = sessionStorage.getItem(TOKEN_KEY)
-      if (saved) {
-        setToken(saved)
-        setAuthed(true)
-      }
+      void loadHistory()
+      // manual override count from real rows (spec Part 2 summary cards)
       void (async () => {
         try {
-          const res = await fetch("/api/admin/seo/scans", { headers: saved ? { Authorization: `Bearer ${saved}` } : undefined })
-          if (res.status === 401) {
-            const d = (await res.json()) as { configured?: boolean }
-            setNotConfigured(d.configured === false)
-          }
+          const res = await adminFetch("/api/admin/seo/metadata?page=1&pageSize=10")
+          if (!res.ok) return
+          const d = (await res.json()) as { summary?: { bySource?: Record<string, number> } }
+          const bs = d.summary?.bySource ?? {}
+          setOverridesCount((bs["manual"] ?? 0) + (bs["partial-override"] ?? 0))
         } catch {
-          /* ignore */
+          /* count stays unknown — card shows — */
         }
       })()
     })
-  }, [])
+  }, [session.state, loadHistory])
 
   // handle OAuth return: #/admin/seo?gsc=ok|error&reason=...
   useEffect(() => {
@@ -269,16 +268,15 @@ export function ViewSeo() {
   }, [])
 
   const handle401 = () => {
-    sessionStorage.removeItem(TOKEN_KEY)
-    setAuthed(false)
-    toast.error("Invalid admin token")
+    toast.error("Session no longer authorized — sign in again")
+    session.refresh()
   }
 
   const loadHistory = useCallback(
-    async (t: string) => {
+    async () => {
       try {
-        const res = await fetch("/api/admin/seo/scans", { headers: auth(t) })
-        if (res.status === 401) return handle401()
+        const res = await adminFetch("/api/admin/seo/scans")
+        if (res.status === 401 || res.status === 403) return handle401()
         const data = (await res.json()) as { available?: boolean; reason?: string; scans?: Scan[] }
         if (data.available === false) setStoreUnavailable(data.reason ?? "storage unavailable")
         setScanHistory(data.scans ?? [])
@@ -287,31 +285,10 @@ export function ViewSeo() {
         toast.error("Could not load scan history")
       }
     },
-    [auth]
+    // handle401/session.refresh identity is stable enough for history loads
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   )
-
-  useEffect(() => {
-    if (!authed || !token) return
-    let cancelled = false
-    queueMicrotask(() => {
-      if (!cancelled) void loadHistory(token)
-      // manual override count from real rows (spec Part 2 summary cards)
-      void (async () => {
-        try {
-          const res = await fetch("/api/admin/seo/metadata?page=1&pageSize=10", { headers: auth(token) })
-          if (!res.ok) return
-          const d = (await res.json()) as { summary?: { bySource?: Record<string, number> } }
-          const bs = d.summary?.bySource ?? {}
-          if (!cancelled) setOverridesCount((bs["manual"] ?? 0) + (bs["partial-override"] ?? 0))
-        } catch {
-          /* count stays unknown — card shows — */
-        }
-      })()
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [authed, token, loadHistory])
 
   // ---------- quick audit ----------
   const runAudit = async () => {
@@ -319,7 +296,7 @@ export function ViewSeo() {
     setSeverityFilter("all")
     setBatchPages([])
     try {
-      const res = await fetch("/api/admin/seo/scan", { method: "POST", headers: auth(token), body: "{}" })
+      const res = await adminFetch("/api/admin/seo/scan", { method: "POST", body: "{}" })
       if (res.status === 401) return handle401()
       if (res.status === 429) {
         const d = (await res.json()) as { error?: string }
@@ -383,9 +360,9 @@ export function ViewSeo() {
           maxPages: 20,
         }
         if (sessionId) body.sessionId = sessionId
-        const res = await fetch("/api/admin/seo/scan", {
+        const res = await adminFetch("/api/admin/seo/scan", {
           method: "POST",
-          headers: { ...auth(token), "content-type": "application/json" },
+          headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         })
         if (res.status === 401) return handle401()
@@ -440,9 +417,9 @@ export function ViewSeo() {
     setPsiBusy(true)
     setPsi(null)
     try {
-      const res = await fetch("/api/admin/seo/pagespeed", {
+      const res = await adminFetch("/api/admin/seo/pagespeed", {
         method: "POST",
-        headers: { ...auth(token), "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: psiUrl || undefined, strategy: psiStrategy }),
       })
       if (res.status === 401) return handle401()
@@ -592,55 +569,14 @@ export function ViewSeo() {
   const lastScanTime = lastScan?.result.finishedAt ?? lastScan?.result.startedAt
 
   // ---- login gate ----
-  if (!authed) {
+  if (session.state !== "ready") {
     return (
-      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-5 pb-10 pt-24">
-        <div className="rounded-2xl glass p-6">
-          <div className="mb-4 flex items-center gap-2 text-white">
-            <Gauge className="h-5 w-5 text-[#ff567a]" />
-            <h1 className="text-lg font-bold">SEO management</h1>
-          </div>
-          {notConfigured ? (
-            <p className="text-[13px] leading-relaxed text-white/70">
-              The admin API is not configured on this deployment. Set the{" "}
-              <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">ADMIN_TOKEN</code> environment
-              variable in Vercel and redeploy, then reload this page.
-            </p>
-          ) : (
-            <>
-              <p className="mb-4 text-[13px] leading-relaxed text-white/70">
-                Enter the operator token (
-                <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px]">ADMIN_TOKEN</code>) to manage
-                SEO. Same token as the stream admin panel.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void (async () => {
-                    const res = await fetch("/api/admin/seo/scans", { headers: auth(token) })
-                    if (res.status === 401) return handle401()
-                    sessionStorage.setItem(TOKEN_KEY, token)
-                    setAuthed(true)
-                  })()
-                }}
-                className="flex gap-2"
-              >
-                <Input
-                  type="password"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Admin token"
-                  className="h-10 rounded-full border-white/10 bg-white/5"
-                  aria-label="Admin token"
-                />
-                <Button type="submit" className="h-10 rounded-full bg-[#f0093a] px-5 hover:bg-[#d30734]">
-                  Unlock
-                </Button>
-              </form>
-            </>
-          )}
-        </div>
-      </div>
+      <AdminLogin
+        state={session.state}
+        email={session.email}
+        onSignedIn={session.refresh}
+        onSignOut={session.signOut}
+      />
     )
   }
 
@@ -683,9 +619,11 @@ export function ViewSeo() {
       <div className="mb-5 flex gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1">
         {(
           [
+            ["overview", "Overview"],
             ["audit", "Audit"],
             ["metadata", "Metadata"],
             ["gsc", "Search Console"],
+            ["settings", "Settings"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -701,8 +639,8 @@ export function ViewSeo() {
         ))}
       </div>
 
-      {tab === "metadata" && <MetadataPanel token={token} />}
-      {tab === "gsc" && <GscPanel token={token} />}
+      {tab === "metadata" && <MetadataPanel />}
+      {tab === "gsc" && <GscPanel role={role} />}
 
       {tab === "audit" && (
         <div>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth";
+import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth";
 import { getAccessToken, inspectUrl, resolveProperty, type InspectionResult } from "@/lib/seo/gsc";
 
 export const runtime = "nodejs";
@@ -18,7 +18,8 @@ export const maxDuration = 60;
  * this response never claims otherwise.
  */
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   let body: { urls?: unknown; property?: unknown };
   try {

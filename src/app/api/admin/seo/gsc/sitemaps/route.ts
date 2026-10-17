@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth";
+import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth";
 import { listSitemaps, resolveProperty, submitSitemap } from "@/lib/seo/gsc";
 
 export const runtime = "nodejs";
@@ -17,7 +17,8 @@ export const maxDuration = 60;
  * crawling, indexing or ranking.
  */
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   const origin = selfOrigin(req);
   if (!origin) return NextResponse.json({ error: "could not resolve origin" }, { status: 400 });
@@ -45,7 +46,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized();
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz);
 
   let body: { property?: string; feedpath?: string };
   try {

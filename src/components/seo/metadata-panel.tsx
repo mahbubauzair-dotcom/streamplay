@@ -16,8 +16,6 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { Card, Note } from "./shared"
 
-const TOKEN_KEY = "streamplay:admin-token"
-
 interface InventoryRow {
   url: string
   pageType: string
@@ -145,7 +143,7 @@ function CharCount({ len, min, max }: { len: number; min: number; max: number })
   )
 }
 
-export function MetadataPanel({ token }: { token: string }) {
+export function MetadataPanel() {
   const [data, setData] = useState<InventoryResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [q, setQ] = useState("")
@@ -180,10 +178,9 @@ export function MetadataPanel({ token }: { token: string }) {
       if (type) params.set("type", type)
       if (source) params.set("source", source)
       if (issue) params.set("issue", issue)
-      const res = await fetch(`/api/admin/seo/metadata?${params}`, { headers: { Authorization: `Bearer ${token}` } })
-      if (res.status === 401) {
-        sessionStorage.removeItem(TOKEN_KEY)
-        location.reload()
+      const res = await adminFetch(`/api/admin/seo/metadata?${params}`)
+      if (res.status === 401 || res.status === 403) {
+        toast.error("Session no longer authorized — sign in again from the admin login.")
         return
       }
       setData((await res.json()) as InventoryResponse)
@@ -192,7 +189,7 @@ export function MetadataPanel({ token }: { token: string }) {
     } finally {
       setLoading(false)
     }
-  }, [token, page, pageSize, q, type, source, issue])
+  }, [page, pageSize, q, type, source, issue])
 
   useEffect(() => {
     let cancelled = false
@@ -211,8 +208,8 @@ export function MetadataPanel({ token }: { token: string }) {
     // real save history for this page (best-effort; honest empty state)
     void (async () => {
       try {
-        const res = await fetch(`/api/admin/seo/metadata-versions?url=${encodeURIComponent(r.url)}`, {
-          headers: { Authorization: `Bearer ${token}` },
+        const res = await adminFetch(`/api/admin/seo/metadata-versions?url=${encodeURIComponent(r.url)}`, {
+          headers: {},
         })
         if (res.ok) setVersions(await res.json())
       } catch {
@@ -225,9 +222,9 @@ export function MetadataPanel({ token }: { token: string }) {
     if (!editing || !draft) return
     setSaving(true)
     try {
-      const res = await fetch("/api/admin/seo/metadata", {
+      const res = await adminFetch("/api/admin/seo/metadata", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        headers: {"content-type": "application/json" },
         body: JSON.stringify({
           url: editing.url,
           title: draft.title,
@@ -263,9 +260,9 @@ export function MetadataPanel({ token }: { token: string }) {
   const resetToGenerated = async (r: InventoryRow) => {
     setSaving(true)
     try {
-      const res = await fetch(`/api/admin/seo/metadata?url=${encodeURIComponent(r.url)}`, {
+      const res = await adminFetch(`/api/admin/seo/metadata?url=${encodeURIComponent(r.url)}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {},
       })
       const json = (await res.json()) as { ok?: boolean; error?: string }
       if (!res.ok || !json.ok) {
@@ -286,9 +283,9 @@ export function MetadataPanel({ token }: { token: string }) {
   const detectBulk = async () => {
     setBulkBusy(true)
     try {
-      const res = await fetch("/api/admin/seo/metadata/bulk", {
+      const res = await adminFetch("/api/admin/seo/metadata/bulk", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        headers: {"content-type": "application/json" },
         body: JSON.stringify({ mode: "detect" }),
       })
       const json = (await res.json()) as { proposals?: BulkProposal[]; totalProposals?: number; error?: string }
@@ -310,9 +307,9 @@ export function MetadataPanel({ token }: { token: string }) {
     if (selected.size === 0) return
     setBulkBusy(true)
     try {
-      const res = await fetch("/api/admin/seo/metadata/bulk", {
+      const res = await adminFetch("/api/admin/seo/metadata/bulk", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        headers: {"content-type": "application/json" },
         body: JSON.stringify({ mode: "apply", urls: [...selected], confirm: true }),
       })
       const json = (await res.json()) as { ok?: boolean; applied?: number; failed?: string[]; error?: string }

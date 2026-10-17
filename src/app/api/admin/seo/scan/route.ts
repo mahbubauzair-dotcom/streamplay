@@ -10,7 +10,7 @@ import {
   type SeoIssueRow,
   type SeoPageRow,
 } from "@/lib/seo/store"
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth"
+import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth"
 import { checkSameOriginUrl } from "@/lib/seo/ssrf"
 import { buildRegistry } from "@/lib/seo/registry"
 
@@ -53,7 +53,8 @@ interface ScanBody {
 }
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
 
   const origin = selfOrigin(req)
   if (!origin) return NextResponse.json({ error: "could not resolve scan origin" }, { status: 400 })

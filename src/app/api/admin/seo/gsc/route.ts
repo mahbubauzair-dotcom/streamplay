@@ -12,7 +12,7 @@ import {
   resolveProperty,
 } from "@/lib/seo/gsc"
 import { setGscToken, clearGscToken, saveGscSnapshot, getSetting, setSetting } from "@/lib/seo/store"
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth"
+import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -39,7 +39,8 @@ function oauthRedirectUri(req: NextRequest): string {
 }
 
 export async function GET(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
 
   if (!gscConfigured()) {
     // Distinguish a genuinely absent credential from one that is set but broken
@@ -80,7 +81,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  // OAuth connect stores a Google refresh token — credential management, super admin only.
+  const authz = await verifyAdmin(req, "super_admin")
+  if (!authz.ok) return adminAuthzError(authz)
   if (!oauthConfigured()) {
     const sa = serviceAccount()
     return NextResponse.json(
@@ -118,7 +121,8 @@ export async function POST(req: NextRequest) {
 
 /** PUT — select the property used by reports/inspections/sitemaps. */
 export async function PUT(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
   let body: { property?: string }
   try {
     body = (await req.json()) as typeof body
@@ -134,7 +138,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  // Disconnect removes the stored Google refresh token — super admin only.
+  const authz = await verifyAdmin(req, "super_admin")
+  if (!authz.ok) return adminAuthzError(authz)
   invalidateCache()
   const ok = await clearGscToken()
   return NextResponse.json({ ok, note: ok ? null : "Supabase unavailable — token row may remain" })

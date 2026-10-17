@@ -15,8 +15,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { Card, CardTitle, GscTable, Note, fmtTime } from "./shared"
-
-const TOKEN_KEY = "streamplay:admin-token"
+import { adminFetch, type AdminRole } from "@/lib/auth/admin-client"
 
 interface GscStateInfo {
   status: "not_configured" | "not_connected" | "error" | "connected"
@@ -68,13 +67,13 @@ interface SitemapRow {
   warnings: number
 }
 
-const auth = (t: string) => ({ Authorization: `Bearer ${t}` })
 
 function isoDaysAgo(n: number): string {
   return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
 }
 
-export function GscPanel({ token }: { token: string }) {
+export function GscPanel({ role }: { role: AdminRole | null }) {
+  const isSuperAdmin = role === "super_admin"
   const [state, setState] = useState<GscStateInfo | null>(null)
   const [setupHint, setSetupHint] = useState<string | null>(null)
   const [sites, setSites] = useState<SiteEntry[] | null>(null)
@@ -116,14 +115,14 @@ export function GscPanel({ token }: { token: string }) {
   const loadState = useCallback(async () => {
     setBusy(true)
     try {
-      const res = await fetch("/api/admin/seo/gsc", { headers: auth(token) })
+      const res = await adminFetch("/api/admin/seo/gsc", {})
       if (res.status === 401) return
       const data = (await res.json()) as { state: GscStateInfo; setupHint?: string; selectedProperty?: string }
       setState(data.state)
       setSetupHint(data.setupHint ?? null)
       setSelected(data.selectedProperty ?? null)
       if (data.state?.status === "connected") {
-        const pres = await fetch("/api/admin/seo/gsc/properties", { headers: auth(token) })
+        const pres = await adminFetch("/api/admin/seo/gsc/properties", {})
         if (pres.ok) {
           const pdata = (await pres.json()) as { sites?: SiteEntry[] }
           setSites(pdata.sites ?? [])
@@ -134,7 +133,7 @@ export function GscPanel({ token }: { token: string }) {
     } finally {
       setBusy(false)
     }
-  }, [token])
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -148,9 +147,9 @@ export function GscPanel({ token }: { token: string }) {
 
   const connect = async (fullAccess = false) => {
     try {
-      const res = await fetch("/api/admin/seo/gsc", {
+      const res = await adminFetch("/api/admin/seo/gsc", {
         method: "POST",
-        headers: { ...auth(token), "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ fullAccess }),
       })
       if (!res.ok) {
@@ -167,7 +166,7 @@ export function GscPanel({ token }: { token: string }) {
   const disconnect = async () => {
     setBusy(true)
     try {
-      await fetch("/api/admin/seo/gsc", { method: "DELETE", headers: auth(token) })
+      await adminFetch("/api/admin/seo/gsc", { method: "DELETE" })
       toast.success("Disconnected")
       setSites(null)
       void loadState()
@@ -177,9 +176,9 @@ export function GscPanel({ token }: { token: string }) {
   }
 
   const selectProperty = async (siteUrl: string) => {
-    const res = await fetch("/api/admin/seo/gsc", {
+    const res = await adminFetch("/api/admin/seo/gsc", {
       method: "PUT",
-      headers: { ...auth(token), "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ property: siteUrl }),
     })
     const json = (await res.json()) as { ok?: boolean; error?: string }
@@ -194,9 +193,9 @@ export function GscPanel({ token }: { token: string }) {
   const runReport = async (nextStartRow = 0) => {
     setReportBusy(true)
     try {
-      const res = await fetch("/api/admin/seo/gsc/report", {
+      const res = await adminFetch("/api/admin/seo/gsc/report", {
         method: "POST",
-        headers: { ...auth(token), "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           property: selected ?? "",
           startDate,
@@ -231,9 +230,9 @@ export function GscPanel({ token }: { token: string }) {
     if (urls.length === 0) return
     setInspectBusy(true)
     try {
-      const res = await fetch("/api/admin/seo/gsc/inspect", {
+      const res = await adminFetch("/api/admin/seo/gsc/inspect", {
         method: "POST",
-        headers: { ...auth(token), "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ urls }),
       })
       const json = (await res.json()) as { results?: Inspection[]; state?: { reason?: string }; error?: string }
@@ -271,7 +270,7 @@ export function GscPanel({ token }: { token: string }) {
   const loadSitemaps = async () => {
     setSitemapBusy(true)
     try {
-      const res = await fetch(`/api/admin/seo/gsc/sitemaps${selected ? `?property=${encodeURIComponent(selected)}` : ""}`, { headers: auth(token) })
+      const res = await adminFetch(`/api/admin/seo/gsc/sitemaps${selected ? `?property=${encodeURIComponent(selected)}` : ""}`, {})
       const json = (await res.json()) as { sitemaps?: SitemapRow[]; error?: string }
       if (!res.ok) {
         toast.error(json.error ?? "Could not list sitemaps")
@@ -289,9 +288,9 @@ export function GscPanel({ token }: { token: string }) {
   const submitSitemap = async (feedpath: string) => {
     setSitemapBusy(true)
     try {
-      const res = await fetch("/api/admin/seo/gsc/sitemaps", {
+      const res = await adminFetch("/api/admin/seo/gsc/sitemaps", {
         method: "PUT",
-        headers: { ...auth(token), "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ property: selected, feedpath }),
       })
       const json = (await res.json()) as { ok?: boolean; error?: string }
@@ -306,9 +305,9 @@ export function GscPanel({ token }: { token: string }) {
 
   const saveVerifyToken = async () => {
     const file = verifyFile.trim()
-    const res = await fetch("/api/admin/seo/google-verify", {
+    const res = await adminFetch("/api/admin/seo/google-verify", {
       method: "POST",
-      headers: { ...auth(token), "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ file }),
     })
     const json = (await res.json()) as { ok?: boolean; url?: string; error?: string; note?: string }
@@ -362,9 +361,13 @@ export function GscPanel({ token }: { token: string }) {
         {state?.status === "not_connected" && (
           <div className="space-y-3 text-[13px] text-white/70">
             <p>OAuth configured but not connected. Grant read-only Search Console access with the Google account that owns the property.</p>
-            <Button onClick={() => connect(false)} className="rounded-full bg-[#f0093a] px-5 hover:bg-[#d30734]">
-              <ExternalLink className="mr-2 h-4 w-4" /> Connect Google Search Console
-            </Button>
+            {isSuperAdmin ? (
+              <Button onClick={() => connect(false)} className="rounded-full bg-[#f0093a] px-5 hover:bg-[#d30734]">
+                <ExternalLink className="mr-2 h-4 w-4" /> Connect Google Search Console
+              </Button>
+            ) : (
+              <p className="text-amber-300/90">Connecting manages Google credentials — restricted to the Super Admin account.</p>
+            )}
           </div>
         )}
         {state?.status === "error" && (
@@ -382,7 +385,7 @@ export function GscPanel({ token }: { token: string }) {
               <Button onClick={() => connect(true)} variant="outline" className="h-8 rounded-full border-white/15 bg-white/5 text-[12px]">
                 Reconnect with write access (sitemap submission)
               </Button>
-              <Button onClick={disconnect} disabled={busy} variant="ghost" className="h-8 rounded-full text-[12px] text-white/50 hover:text-white">
+              <Button onClick={disconnect} disabled={busy || !isSuperAdmin} title={isSuperAdmin ? undefined : "Super Admin only"} variant="ghost" className="h-8 rounded-full text-[12px] text-white/50 hover:text-white disabled:opacity-40">
                 <Unlink className="mr-1.5 h-3.5 w-3.5" /> Disconnect
               </Button>
             </div>

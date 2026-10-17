@@ -2,9 +2,8 @@
 
 /**
  * Connection Pool dashboard (/admin/iptv) — operator view over the seven
- * authorized provider lines. Same token gate as the other admin panels: the
- * ADMIN_TOKEN is pasted once, kept in sessionStorage, and every API call
- * re-checks it server-side.
+ * authorized provider lines. Same Supabase admin gate as the other admin
+ * panels: sign-in is verified server-side on every API call.
  *
  * Shows, honestly and without fabrication:
  *   - all seven connection slots: configured/missing, pool status, cooldown
@@ -34,10 +33,10 @@ import {
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { AdminLogin } from "@/components/admin/admin-login"
+import { useAdminSession, adminFetch } from "@/lib/auth/admin-client"
 import { cn } from "@/lib/utils"
 import { navigate } from "@/lib/router"
-
-const TOKEN_KEY = "streamplay:admin-token"
 
 interface AccountInfo {
   ok: boolean
@@ -163,9 +162,7 @@ function timeAgo(iso: string | null): string {
 }
 
 export function ViewIptv() {
-  const [token, setToken] = useState("")
-  const [tokenInput, setTokenInput] = useState("")
-  const [authed, setAuthed] = useState<boolean | null>(null)
+  const session = useAdminSession()
   const [notConfigured, setNotConfigured] = useState(false)
   const [status, setStatus] = useState<PoolStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -177,33 +174,25 @@ export function ViewIptv() {
     return () => clearInterval(t)
   }, [])
 
-  useEffect(() => {
-    const saved = sessionStorage.getItem(TOKEN_KEY)
-    if (saved) {
-      setToken(saved)
-      setAuthed(true)
-    }
-  }, [])
-
-  const call = useCallback(async (t: string, method: "GET" | "POST") => {
-    if (!t) return
+  const call = useCallback(async (method: "GET" | "POST") => {
     setBusy(true)
     try {
-      const res = await fetch("/api/admin/iptv", {
+      const res = await adminFetch("/api/admin/iptv", {
         method,
-        headers: { Authorization: `Bearer ${t}`, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
+        headers: method === "POST" ? { "Content-Type": "application/json" } : undefined,
         ...(method === "POST" ? { body: JSON.stringify({ action: "health-check" }) } : {}),
       })
-      if (res.status === 401) {
-        sessionStorage.removeItem(TOKEN_KEY)
-        setToken("")
-        setAuthed(false)
+      if (res.status === 401 || res.status === 403) {
+        toast.error("Session no longer authorized")
+        return
+      }
+      if (res.status === 503) {
+        setNotConfigured(true)
         return
       }
       const data = (await res.json()) as PoolStatus
       setStatus(data)
       setNotConfigured(data.providerConfigured === false)
-      setAuthed(true)
       if (method === "POST") toast.success("Health check complete")
     } catch {
       toast.error("Could not reach the pool status endpoint")
@@ -213,43 +202,25 @@ export function ViewIptv() {
   }, [])
 
   useEffect(() => {
-    if (authed && token) void call(token, "GET")
-  }, [authed, token, call])
+    if (session.state === "ready" && status === null) void call("GET")
+  }, [session.state, status, call])
 
-  const submitToken = (e: React.FormEvent) => {
-    e.preventDefault()
-    const t = tokenInput.trim()
-    if (!t) return
-    sessionStorage.setItem(TOKEN_KEY, t)
-    setToken(t)
-    setAuthed(true)
-  }
-
-  // ---------- token gate ----------
-  if (authed === false || !token) {
+  // ---------- Supabase admin gate ----------
+  if (session.state !== "ready") {
     return (
-      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center px-5">
-        <ShieldAlert className="mb-4 h-10 w-10 text-amber-400" />
-        <h1 className="text-xl font-bold">Operator access</h1>
-        <p className="mt-2 text-center text-sm text-muted-foreground">
-          {notConfigured
-            ? "ADMIN_TOKEN is not configured on the server — the panel is locked by design."
-            : "Paste the admin token to view the connection pool."}
-        </p>
-        <form onSubmit={submitToken} className="mt-5 flex w-full gap-2">
-          <Input
-            type="password"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="ADMIN_TOKEN"
-            className="flex-1"
-          />
-          <Button type="submit">Unlock</Button>
-        </form>
-        <Button variant="ghost" onClick={() => navigate("/admin")} className="mt-6 gap-2 text-muted-foreground">
-          <ArrowLeft className="h-4 w-4" /> Back to admin
-        </Button>
-      </div>
+      <>
+        <AdminLogin
+          state={session.state}
+          email={session.email}
+          onSignedIn={session.refresh}
+          onSignOut={session.signOut}
+        />
+        <div className="mx-auto max-w-md px-5 pb-10 text-center">
+          <Button variant="ghost" onClick={() => navigate("/admin")} className="gap-2 text-muted-foreground">
+            <ArrowLeft className="h-4 w-4" /> Back to admin
+          </Button>
+        </div>
+      </>
     )
   }
 
@@ -277,14 +248,14 @@ export function ViewIptv() {
           </Button>
           <Button
             variant="outline"
-            onClick={() => void call(token, "POST")}
+            onClick={() => void call("POST")}
             disabled={busy || status?.healthCheckRunning}
             className="gap-1.5"
           >
             <HeartPulse className={cn("h-3.5 w-3.5", busy && "animate-pulse")} />
             {status?.healthCheckRunning ? "Checking…" : "Run health check"}
           </Button>
-          <Button variant="outline" onClick={() => void call(token, "GET")} disabled={busy} className="gap-1.5">
+          <Button variant="outline" onClick={() => void call("GET")} disabled={busy} className="gap-1.5">
             <RefreshCw className={cn("h-3.5 w-3.5", busy && "animate-spin")} /> Refresh
           </Button>
         </div>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { runPageSpeed } from "@/lib/seo/pagespeed"
-import { adminTokenOk, adminUnauthorized, selfOrigin } from "@/lib/admin-auth"
+import { verifyAdmin, adminAuthzError, selfOrigin } from "@/lib/admin-auth"
 import { checkSameOriginUrl } from "@/lib/seo/ssrf"
 
 export const runtime = "nodejs"
@@ -21,7 +21,8 @@ const TTL = 10 * 60 * 1000
 let inflight: Promise<unknown> | null = null // one PSI call at a time (each takes 10–30s)
 
 export async function POST(req: NextRequest) {
-  if (!adminTokenOk(req)) return adminUnauthorized()
+  const authz = await verifyAdmin(req)
+  if (!authz.ok) return adminAuthzError(authz)
 
   let body: { url?: string; strategy?: string }
   try {
