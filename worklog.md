@@ -355,3 +355,22 @@ Stage Summary:
 - Movies page LIVE on production stream.playbeatdigital.store/movies/ (main = GitHub = Vercel @ acdc1f3).
 - All data real (1,459 eligible movies, exact facet counts); artwork disclaimers intact; shareable filter URLs; SEO unique, no noindex.
 - Worklog Task 23 entry (implementation) committed together with this entry locally; no further pushes needed.
+
+---
+Task ID: 25
+Agent: main (Z.ai)
+Task: Implement owner's Web Series HTML design into /webseries/ (real catalogue, NO DEPLOY until approval)
+
+Work Log:
+- Parsed StreamPlay-Web-Series(1).html: 4 embedded base64 hero slides (Carrie, The Traitors (Telugu), Lanterns, WAR) with frame-relative CSS crop vars (--art-width/height/left/top). Decoded + physically cropped (759x452 -> 736x420 etc., chrome cut exactly) -> optimized JPEGs public/images/webseries/hero-{1..4}.jpg (2.8MB -> 418KB total, q88 subsampling=0). White headers/scrollbars/out-of-frame buttons removed; in-artwork promo buttons stay part of the image (covered by reference-note).
+- zeo.ts additive: SERIES_NAME_MIN=3 gate pool mirroring registry series gates (poster + eps>0 + sane year + name>=3); process-cached pool (5,599 rows) + season counts map (COUNT(DISTINCT season) per sid, real episodes table, 356,853 rows); queryPublicSeries (q/lang CSV/year/seasons filters, collation-stable sort + id tiebreak); findPublicSeriesByTitle; seriesFacets (languages CSV-aware, years, real season collections; countries never emitted).
+- lib/series-list.ts: maps pool -> cards (poster via /api/logo-proxy, detailUrl ONLY from registry /webseries/<slug>-<id>/ routes, appUrl /#/show/<id>); spotlightSlides() links artwork titles to real series ONLY on exact match (Carrie 5585 + Lanterns 5742 linked; WAR + The Traitors (Telugu) label-only — not in catalogue).
+- /api/catalog/series (dynamic, s-maxage=60): q/language/year/seasons/sort/page/limit/facets.
+- Components src/components/webseries/: webseries-hero (server, SSR two-line H1 "Big stories. / One more episode." + CTAs + caption), webseries-spotlight (client: 16/10 carousel, 01/04 aria-live, manual prev/next + numbered picker, object-contain no-crop, artwork note), series-card (year · real seasons · episodes meta, pluralized), webseries-seasons-panel (desktop sticky + mobile drawer, focus trap + Escape, real counts + honest note), webseries-discovery (language chips w/ real counts, debounced search, language/year/sort selects, Seasons drawer button, pager 12/page, pushState ?language=&year=&seasons=&q=&sort=, popstate, honest states).
+- page.tsx: registry landings[2] (title unchanged, description -> design's approved copy, H1 -> "Big stories. One more episode."); CollectionPage+ItemList JSON-LD (real items only); breadcrumb; noindex NOT copied.
+- Validation: tsc clean on new/changed files (pre-existing repo errors untouched); eslint clean; bun test 183/183 (WEBSERIES description test updated to approved copy); build PASS (/webseries ISR 1h, [slug] dynamic, /api/catalog/series dynamic).
+- Browser walkthrough (dev, fresh server after killing stale 09:52 process whose registry cache held the old H1): hero renders, slider 01->02->03->04 + picker, EN chip 2,392 == API exact, EN+2seasons 339 == API exact (first: 2 Stupid Dogs, detail /webseries/2-stupid-dogs-1867/), ?q=doctor+who persisted (honest 0), pagination Page 2/467, spotlight Carrie link -> /webseries/carrie-5585/ loads, mobile 390px no overflow, Seasons drawer real counts (All 5,599; 1 season 4,043; 2 seasons 656...).
+- Committed feat/webseries-premium (cd22597), NOT pushed, NOT deployed — awaiting owner approval. Note: platform auto-commit 96b182a updated tracked .env (pre-existing tracked file) + tool-results; left history untouched.
+
+Stage Summary:
+- READY ON LOCAL BRANCH feat/webseries-premium (commit cd22597): /webseries/ premium discovery on real catalogue (5,599 eligible series, exact facet==filter counts, real season collections), owner design matched, all honest labels. NO DEPLOY until approved.
