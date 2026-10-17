@@ -60,10 +60,12 @@ interface PageRow {
   canonical: string
   canonical_self: boolean
   meta_robots: string
+  x_robots_tag?: string
   indexable: boolean
   lang: string
   viewport: boolean
   og_tags: number
+  twitter_tags?: number
   favicon: boolean
   links_found: number
   internal_links: number
@@ -1060,7 +1062,7 @@ export function ViewSeo() {
                                 <p><span className="text-white/40">H1 count:</span> {p.h1_count} · <span className="text-white/40">lang:</span> {p.lang || "—"} · <span className="text-white/40">viewport:</span> {String(p.viewport)}</p>
                                 <p><span className="text-white/40">OG tags:</span> {p.og_tags}/4 · <span className="text-white/40">favicon:</span> {String(p.favicon)}</p>
                                 <p><span className="text-white/40">Images without alt:</span> {p.img_missing_alt ?? 0}/{p.img_total ?? 0} · <span className="text-white/40">JSON-LD blocks:</span> {p.jsonld_blocks ?? 0} (invalid: {p.jsonld_invalid ?? 0})</p>
-                                <p><span className="text-white/40">Robots:</span> {p.meta_robots || "default"} · <span className="text-white/40">links:</span> {p.internal_links}/{p.links_found} internal</p>
+                                <p><span className="text-white/40">Robots:</span> {p.meta_robots || "default"}{p.x_robots_tag ? <> · <span className="text-white/40">X-Robots-Tag:</span> {p.x_robots_tag}</> : null} · <span className="text-white/40">OG:</span> {p.og_tags}/4 · <span className="text-white/40">Twitter:</span> {p.twitter_tags ?? 0}/4 · <span className="text-white/40">links:</span> {p.internal_links}/{p.links_found} internal</p>
                                 {p.notes.length > 0 && <p className="md:col-span-2"><span className="text-white/40">Crawler notes:</span> {p.notes.join(", ")}</p>}
                               </div>
                               {iss.length > 0 && (

@@ -356,7 +356,7 @@ export function GscPanel({ token }: { token: string }) {
         {state?.status === "not_configured" && (
           <div className="space-y-2 text-[13px] leading-relaxed text-white/70">
             <p className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 flex-none text-[#8ab4f8]" /> Not configured — no Google credential is set on this deployment.</p>
-            <p className="text-white/55">{setupHint ?? "Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (or GSC_SERVICE_ACCOUNT_B64) in Vercel, then redeploy."}</p>
+            <p className="text-white/55">{setupHint ?? "Set GOOGLE_SERVICE_ACCOUNT_JSON in Vercel (raw GCP service-account JSON key) — or connect via OAuth below — then redeploy."}</p>
           </div>
         )}
         {state?.status === "not_connected" && (

@@ -46,10 +46,13 @@ export interface PageAudit {
   canonical: string
   canonicalSelf: boolean
   metaRobots: string
+  /** X-Robots-Tag HTTP response header ("" = not set). Checked alongside meta robots. */
+  xRobotsTag: string
   indexable: boolean
   lang: string
   viewport: boolean
   ogTags: number
+  twitterTags: number
   favicon: boolean
   linksFound: number
   internalLinks: number
@@ -100,6 +103,7 @@ interface ParsedPage {
   lang: string
   viewport: boolean
   ogTags: number
+  twitterTags: number
   favicon: boolean
   imgTotal: number
   imgMissingAlt: number
@@ -196,6 +200,7 @@ export function parseHtml(html: string, baseUrl: string): ParsedPage {
   }
 
   const ogTags = ["og:title", "og:description", "og:image", "og:url"].filter((p) => metaContent(html, p)).length
+  const twitterTags = ["twitter:card", "twitter:title", "twitter:description", "twitter:image"].filter((p) => metaContent(html, p)).length
   const favicon =
     /<link[^>]+rel=["'][^"']*icon[^"']*["']/i.test(html) ||
     /<link[^>]+rel=["']apple-touch-icon["']/i.test(html)
@@ -213,6 +218,7 @@ export function parseHtml(html: string, baseUrl: string): ParsedPage {
     lang,
     viewport,
     ogTags,
+    twitterTags,
     favicon,
     imgTotal: imgs.total,
     imgMissingAlt: imgs.missingAlt,
@@ -340,10 +346,12 @@ export async function runCrawl(origin: string): Promise<CrawlResult> {
       canonical: parsed?.canonical ?? "",
       canonicalSelf: !!parsed?.canonical && parsed.canonical === url,
       metaRobots: parsed?.metaRobots ?? "",
+      xRobotsTag: res.xRobotsTag ?? "",
       indexable: !parsed || !/noindex/.test(parsed.metaRobots),
       lang: parsed?.lang ?? "",
       viewport: parsed?.viewport ?? false,
       ogTags: parsed?.ogTags ?? 0,
+      twitterTags: parsed?.twitterTags ?? 0,
       favicon: parsed?.favicon ?? false,
       linksFound: parsed?.links.length ?? 0,
       internalLinks: parsed?.links.filter((l) => l.isSameOrigin && !l.isHash).length ?? 0,
@@ -661,10 +669,12 @@ export async function crawlBatch(
       canonical: parsed?.canonical ?? "",
       canonicalSelf: !!parsed?.canonical && parsed.canonical === url,
       metaRobots: parsed?.metaRobots ?? "",
+      xRobotsTag: res.xRobotsTag ?? "",
       indexable: !parsed || !/noindex/.test(parsed.metaRobots),
       lang: parsed?.lang ?? "",
       viewport: parsed?.viewport ?? false,
       ogTags: parsed?.ogTags ?? 0,
+      twitterTags: parsed?.twitterTags ?? 0,
       favicon: parsed?.favicon ?? false,
       linksFound: parsed?.links.length ?? 0,
       internalLinks: parsed?.links.filter((l) => l.isSameOrigin && !l.isHash).length ?? 0,
@@ -695,10 +705,12 @@ function emptyAudit(url: string, notes: string[]): PageAudit {
     canonical: "",
     canonicalSelf: false,
     metaRobots: "",
+    xRobotsTag: "",
     indexable: true,
     lang: "",
     viewport: false,
     ogTags: 0,
+    twitterTags: 0,
     favicon: false,
     linksFound: 0,
     internalLinks: 0,
@@ -733,6 +745,16 @@ function pageIssues(p: PageAudit, groups: CheckGroup[]): SeoIssue[] {
       url: p.url,
       detail: `meta robots = "${p.metaRobots}" — search engines are told to exclude this page.`,
       fix: 'Remove "noindex" from the meta robots tag if this page should rank.',
+    })
+  }
+  if (has("crawl") && /noindex/.test(p.xRobotsTag)) {
+    out.push({
+      severity: "high",
+      category: "crawl",
+      check: "noindex via X-Robots-Tag header",
+      url: p.url,
+      detail: `X-Robots-Tag response header = "${p.xRobotsTag}" — Google honours this header even when the meta robots tag is clean.`,
+      fix: 'Remove "noindex" from the X-Robots-Tag header in the server/CDN response config if this page should rank.',
     })
   }
   if (has("metadata")) {
@@ -852,6 +874,16 @@ function pageIssues(p: PageAudit, groups: CheckGroup[]): SeoIssue[] {
       url: p.url,
       detail: `Only ${p.ogTags}/4 core og: tags present.`,
       fix: "Add og:title, og:description, og:image and og:url for rich link previews.",
+    })
+  }
+  if (has("social") && p.twitterTags < 2) {
+    out.push({
+      severity: "low",
+      category: "social",
+      check: "Incomplete Twitter Card tags",
+      url: p.url,
+      detail: `Only ${p.twitterTags}/4 twitter: tags present (twitter:card sets the preview type).`,
+      fix: "Add twitter:card plus twitter:title/description/image so X/Twitter renders a rich preview.",
     })
   }
   if (has("content") && p.imgMissingAlt > 0) {

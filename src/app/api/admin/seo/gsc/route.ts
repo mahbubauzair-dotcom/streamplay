@@ -3,6 +3,8 @@ import {
   gscConfigured,
   oauthConfigured,
   serviceAccount,
+  serviceAccountConfigError,
+  serviceAccountSource,
   buildAuthUrl,
   getAccessToken,
   fetchSnapshot,
@@ -40,12 +42,25 @@ export async function GET(req: NextRequest) {
   if (!adminTokenOk(req)) return adminUnauthorized()
 
   if (!gscConfigured()) {
+    // Distinguish a genuinely absent credential from one that is set but broken
+    // (invalid JSON / missing fields) — the connection test must show the real
+    // reason, never a fake "connected".
+    const cfgErr = serviceAccountConfigError()
+    if (cfgErr) {
+      return NextResponse.json({
+        state: { status: "error", reason: cfgErr },
+        setupHint:
+          `Fix: correct the ${serviceAccountSource()} secret in Vercel (raw JSON key, no quotes), then redeploy. ` +
+          `After any env change a NEW deployment is required — existing deployments keep old values.`,
+      })
+    }
     return NextResponse.json({
       state: { status: "not_configured" },
       setupHint:
-        "Either set GSC_SERVICE_ACCOUNT_B64 (base64 of a GCP service-account JSON key — its email must be added as an Owner on the Search Console property) or set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in Vercel (OAuth web client, redirect URI " +
+        "Set GOOGLE_SERVICE_ACCOUNT_JSON in Vercel to the raw GCP service-account JSON key (its email must be added in Search Console → Settings → Users and permissions with at least Full permission), " +
+        "or set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (OAuth web client, redirect URI " +
         oauthRedirectUri(req) +
-        "), then redeploy.",
+        "). Then redeploy — env changes only apply to new deployments.",
     })
   }
 

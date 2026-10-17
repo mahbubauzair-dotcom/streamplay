@@ -1,6 +1,13 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test, afterEach } from "bun:test"
 import crypto from "node:crypto"
-import { buildJwt, serviceAccount, GSC_SCOPE } from "../src/lib/seo/gsc"
+import {
+  buildJwt,
+  serviceAccount,
+  serviceAccountConfigError,
+  serviceAccountSource,
+  resetServiceAccountCacheForTests,
+  GSC_SCOPE,
+} from "../src/lib/seo/gsc"
 
 /** base64url decode helper */
 function b64urlToJson(seg: string): Record<string, unknown> {
@@ -69,5 +76,83 @@ describe("GSC service account JWT", () => {
     if (b) {
       expect(b.client_email).toBe("x@y.iam.gserviceaccount.com")
     }
+  })
+})
+
+describe("GOOGLE_SERVICE_ACCOUNT_JSON (raw JSON secret) parsing", () => {
+  const KEY = {
+    client_email: "streamplay-seo-bot@streamplay-seo.iam.gserviceaccount.com",
+    private_key: "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----\n",
+  }
+
+  afterEach(() => {
+    delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON
+    delete process.env.GSC_SERVICE_ACCOUNT_B64
+    resetServiceAccountCacheForTests()
+  })
+
+  test("parses raw JSON with real newlines", () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify(KEY)
+    resetServiceAccountCacheForTests()
+    const sa = serviceAccount()
+    expect(sa).not.toBeNull()
+    expect(sa?.client_email).toBe(KEY.client_email)
+    expect(serviceAccountConfigError()).toBeNull()
+    expect(serviceAccountSource()).toBe("GOOGLE_SERVICE_ACCOUNT_JSON")
+  })
+
+  test("parses raw JSON where newlines were stored as literal backslash-n (Vercel style)", () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify(KEY).replace(/\n/g, "\\n")
+    resetServiceAccountCacheForTests()
+    const sa = serviceAccount()
+    expect(sa).not.toBeNull()
+    expect(sa?.private_key).toContain("-----\nMIIEvQ")
+    expect(serviceAccountConfigError()).toBeNull()
+  })
+
+  test("invalid JSON produces a named config error, not a fake connected state", () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = "{oops not json"
+    resetServiceAccountCacheForTests()
+    expect(serviceAccount()).toBeNull()
+    expect(serviceAccountConfigError()).toContain("GOOGLE_SERVICE_ACCOUNT_JSON")
+    expect(serviceAccountConfigError()).toContain("not valid JSON")
+  })
+
+  test("non service_account credential type is rejected with a clear reason", () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify({ type: "authorized_user", client_email: "a@b", private_key: "k" })
+    resetServiceAccountCacheForTests()
+    expect(serviceAccount()).toBeNull()
+    expect(serviceAccountConfigError()).toContain('not a service_account key')
+  })
+
+  test("missing fields are named in the config error", () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify({ type: "service_account" })
+    resetServiceAccountCacheForTests()
+    expect(serviceAccount()).toBeNull()
+    expect(serviceAccountConfigError()).toContain("client_email")
+  })
+
+  test("raw JSON takes priority over the legacy base64 variable", () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify(KEY)
+    process.env.GSC_SERVICE_ACCOUNT_B64 = Buffer.from(
+      JSON.stringify({ client_email: "legacy@x.iam.gserviceaccount.com", private_key: "k" })
+    ).toString("base64")
+    resetServiceAccountCacheForTests()
+    expect(serviceAccount()?.client_email).toBe(KEY.client_email)
+    expect(serviceAccountSource()).toBe("GOOGLE_SERVICE_ACCOUNT_JSON")
+  })
+
+  test("legacy GSC_SERVICE_ACCOUNT_B64 still works as fallback", () => {
+    process.env.GSC_SERVICE_ACCOUNT_B64 = Buffer.from(JSON.stringify(KEY)).toString("base64")
+    resetServiceAccountCacheForTests()
+    expect(serviceAccount()?.client_email).toBe(KEY.client_email)
+    expect(serviceAccountSource()).toBe("GSC_SERVICE_ACCOUNT_B64")
+  })
+
+  test("absent vars → null credential, null error (genuinely not configured)", () => {
+    resetServiceAccountCacheForTests()
+    expect(serviceAccount()).toBeNull()
+    expect(serviceAccountConfigError()).toBeNull()
+    expect(serviceAccountSource()).toBeNull()
   })
 })

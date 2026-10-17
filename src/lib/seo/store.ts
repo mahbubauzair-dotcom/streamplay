@@ -150,10 +150,14 @@ export interface SeoPageRow {
   canonical: string
   canonical_self: boolean
   meta_robots: string
+  /** X-Robots-Tag response header ("" when the scan didn't capture it). */
+  x_robots_tag?: string
   indexable: boolean
   lang: string
   viewport: boolean
   og_tags: number
+  /** Twitter Card tags present (0 when the scan didn't capture it). */
+  twitter_tags?: number
   favicon: boolean
   links_found: number
   internal_links: number
@@ -166,7 +170,16 @@ export async function insertPages(scanId: string, pages: SeoPageRow[]): Promise<
     method: "POST",
     body: JSON.stringify(pages.map((p) => ({ ...p, scan_id: scanId }))),
   })
-  return rows !== null
+  if (rows !== null) return true
+  // The optional newer columns (x_robots_tag / twitter_tags) require the
+  // schema-seo-page-columns.sql migration. Retry WITHOUT them so audits still
+  // persist (with honest empty evidence) on pre-migration databases.
+  const legacy = pages.map((p) => {
+    const { x_robots_tag: _x, twitter_tags: _t, ...rest } = p
+    return { ...rest, scan_id: scanId }
+  })
+  const retry = await rest("seo_pages", { method: "POST", body: JSON.stringify(legacy) })
+  return retry !== null
 }
 
 export async function getPages(scanId: string): Promise<SeoPageRow[]> {
