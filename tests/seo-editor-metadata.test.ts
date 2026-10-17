@@ -55,29 +55,29 @@ describe("approved copy: landing metadata", () => {
 
   test("MOVIES", () => {
     const l = landing("/movies/")
-    expect(l.title).toBe("Discover Movies Across Genres & Languages | StreamPlay")
+    expect(l.title).toBe("Explore Movies by Category & Language | StreamPlay")
     expect(l.description).toBe(
-      "Explore movies on StreamPlay across genres and languages. Browse title details, discover stories and check viewing availability in the catalogue."
+      "Explore the StreamPlay movie catalogue by category, language and release year. View movie details and check viewing availability in the StreamPlay app."
     )
-    expect(l.focusKeyword).toBe("discover movies")
+    expect(l.focusKeyword).toBe("explore movies")
   })
 
   test("WEBSERIES", () => {
     const l = landing("/webseries/")
     expect(l.title).toBe("Discover Web Series & TV Shows | StreamPlay")
     expect(l.description).toBe(
-      "Discover web series and TV shows on StreamPlay. Explore series details, browse available seasons and episodes, and find your next story."
+      "Explore the StreamPlay web series catalogue by language, season count and release year. View series details and check viewing availability in the StreamPlay app."
     )
     expect(l.focusKeyword).toBe("discover web series")
   })
 
   test("LIVE TV", () => {
     const l = landing("/live-tv/")
-    expect(l.title).toBe("Explore Live TV Channels, News & Sports | StreamPlay")
+    expect(l.title).toBe("Live TV Channels Online | News, Sports & Entertainment | StreamPlay")
     expect(l.description).toBe(
-      "Explore live TV channels on StreamPlay, including news, sports, music and entertainment. Browse the directory and check available streams."
+      "Explore live TV channels online on StreamPlay. Browse news, sports, entertainment, movies and music channels by category and country."
     )
-    expect(l.focusKeyword).toBe("live TV channels")
+    expect(l.focusKeyword).toBe("live TV channels online")
   })
 
   test("WATCH / BROWSE", () => {

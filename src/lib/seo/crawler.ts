@@ -910,7 +910,9 @@ function pageIssues(p: PageAudit, groups: CheckGroup[]): SeoIssue[] {
 }
 
 /** Duplicate issues across a COMPLETED scan's stored pages. */
-export function duplicateIssuesFor(pages: PageAudit[]): SeoIssue[] {
+export function duplicateIssuesFor(
+  pages: Array<Pick<PageAudit, "url" | "title" | "description">>
+): SeoIssue[] {
   const issues: SeoIssue[] = []
   const { duplicateTitles, duplicateDescriptions } = findDuplicates(pages.map(({ url, title, description }) => ({ url, title, description })))
   for (const [, urls] of duplicateTitles) {

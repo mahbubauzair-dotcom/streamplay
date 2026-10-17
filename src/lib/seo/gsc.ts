@@ -82,9 +82,10 @@ export interface OAuthCreds {
 }
 
 export async function oauthCredentials(): Promise<OAuthCreds | null> {
-  const envId = process.env.GOOGLE_OAUTH_CLIENT_ID
-  const envSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET
-  if (envId && envSecret) return { clientId: envId, clientSecret: envSecret, source: "env" }
+  // Owner-saved credentials (SEO Settings → server-side seo_settings) WIN:
+  // the owner manages keys from the Dashboard, so a saved value must take
+  // effect even when deployment env vars are present. Environment is the
+  // bootstrap fallback so a deployment works before anything is saved.
   try {
     const [dbId, dbSecret] = await Promise.all([
       getSetting("google_oauth_client_id"),
@@ -94,6 +95,9 @@ export async function oauthCredentials(): Promise<OAuthCreds | null> {
   } catch {
     /* store unavailable — env-only */
   }
+  const envId = process.env.GOOGLE_OAUTH_CLIENT_ID
+  const envSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET
+  if (envId && envSecret) return { clientId: envId, clientSecret: envSecret, source: "env" }
   return null
 }
 
@@ -111,29 +115,85 @@ export interface ServiceAccount {
   private_key: string
 }
 
-let saCache: ServiceAccount | null | undefined
+const SA_JSON_VARS = ["GOOGLE_SERVICE_ACCOUNT_JSON", "GSC_SERVICE_ACCOUNT_B64"] as const
 
-/** Parse GSC_SERVICE_ACCOUNT_B64 (base64 of the GCP key JSON). Null when absent/invalid. */
-export function serviceAccount(): ServiceAccount | null {
-  if (saCache !== undefined) return saCache
+interface SaParse {
+  sa: ServiceAccount | null
+  /** Human-readable reason the configured credential could not be used. */
+  configError: string | null
+  /** Which env var the credential came from (never the value itself). */
+  sourceVar: string | null
+}
+
+function parseServiceAccount(): SaParse {
+  const rawJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
   const b64 = process.env.GSC_SERVICE_ACCOUNT_B64
-  if (!b64) {
-    saCache = null
-    return null
-  }
-  try {
-    const json = JSON.parse(Buffer.from(b64, "base64").toString("utf-8")) as {
-      client_email?: string
-      private_key?: string
+  if (!rawJson && !b64) return { sa: null, configError: null, sourceVar: null }
+
+  let text: string | null = null
+  let sourceVar: string
+  if (rawJson) {
+    sourceVar = "GOOGLE_SERVICE_ACCOUNT_JSON"
+    text = rawJson
+  } else {
+    sourceVar = "GSC_SERVICE_ACCOUNT_B64"
+    try {
+      text = Buffer.from(b64 as string, "base64").toString("utf-8")
+    } catch {
+      return { sa: null, configError: `${sourceVar} is set but is not valid base64`, sourceVar }
     }
-    saCache =
-      json.client_email && json.private_key
-        ? { client_email: json.client_email, private_key: json.private_key }
-        : null
-  } catch {
-    saCache = null
   }
-  return saCache
+  if (text) text = text.trim().replace(/^﻿/, "")
+
+  // First parse as-is (handles compact AND pretty-printed JSON with standard
+  // \n escapes — Google's key files are valid JSON). Second chance only when
+  // that fails: some secret stores turn the private_key's \n escapes into real
+  // newlines, which JSON.parse rejects as control characters; re-escape them.
+  let json: { type?: string; client_email?: string; private_key?: string }
+  try {
+    json = JSON.parse(text) as typeof json
+  } catch (first) {
+    try {
+      json = JSON.parse((text as string).replace(/\n/g, "\\n")) as typeof json
+    } catch {
+      const msg = first instanceof Error ? first.message : "unknown parse error"
+      return { sa: null, configError: `${sourceVar} is set but is not valid JSON (${msg}) — re-paste the full service-account key`, sourceVar }
+    }
+  }
+  if (json.type && json.type !== "service_account") {
+    return { sa: null, configError: `${sourceVar} parsed but is a "${json.type}" credential, not a service_account key`, sourceVar }
+  }
+  if (!json.client_email || !json.private_key) {
+    return { sa: null, configError: `${sourceVar} parsed but is missing ${!json.client_email ? "client_email" : "private_key"} — re-download the JSON key from Google Cloud → IAM → Service Accounts → Keys`, sourceVar }
+  }
+  return { sa: { client_email: json.client_email, private_key: json.private_key }, configError: null, sourceVar }
+}
+
+let saParsed: SaParse | undefined
+
+/** Parse the service-account credential. GOOGLE_SERVICE_ACCOUNT_JSON (raw JSON)
+ * takes priority; GSC_SERVICE_ACCOUNT_B64 (base64 JSON) is the legacy fallback.
+ * Null when absent/invalid — use serviceAccountConfigError() to distinguish. */
+export function serviceAccount(): ServiceAccount | null {
+  if (saParsed === undefined) saParsed = parseServiceAccount()
+  return saParsed.sa
+}
+
+/** Why the configured credential is unusable (null = configured fine or absent). */
+export function serviceAccountConfigError(): string | null {
+  if (saParsed === undefined) saParsed = parseServiceAccount()
+  return saParsed.configError
+}
+
+/** Which env var provided the credential (never the value). Diagnostics only. */
+export function serviceAccountSource(): string | null {
+  if (saParsed === undefined) saParsed = parseServiceAccount()
+  return saParsed.sourceVar
+}
+
+/** Test-only: force re-parse after mutating env vars in a test. */
+export function resetServiceAccountCacheForTests(): void {
+  saParsed = undefined
 }
 
 /** Build an RS256 JWT for the Google token endpoint (exported for tests). */

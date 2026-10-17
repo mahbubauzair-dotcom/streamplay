@@ -55,10 +55,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "another PageSpeed run is in progress — try again in a few seconds" }, { status: 429 })
   }
 
-  // canonical name first; Vercel var may have been added as "PageSpeed_Insights_API";
-  // then the super-admin managed setting (google_pagespeed_api_key) as fallback
+  // Owner-saved key (google_pagespeed_api_key) wins; env is the bootstrap fallback
   const stored = await getSetting("google_pagespeed_api_key").catch(() => null)
-  const apiKey = process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API ?? stored ?? undefined
+  const apiKey = stored ?? process.env.PAGESPEED_API_KEY ?? process.env.PageSpeed_Insights_API ?? undefined
   const run = runPageSpeed(target, strategy, apiKey)
   inflight = run
   const result = await run.finally(() => {

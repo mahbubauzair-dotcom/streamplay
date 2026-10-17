@@ -1027,7 +1027,7 @@ export function ViewSeo({ initialTab = "audit" }: { initialTab?: "audit" | "meta
                                 <div className="mt-2 space-y-2">
                                   <p className="text-[11px] font-semibold text-white/70">Issues on this page ({iss.length}):</p>
                                   {iss.map((i, idx) => (
-                                    <IssueRow key={`${p.url}-${idx}`} issue={i} token={token} />
+                                    <IssueRow key={`${p.url}-${idx}`} issue={i} />
                                   ))}
                                 </div>
                               )}
