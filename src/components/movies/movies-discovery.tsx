@@ -3,7 +3,41 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { MovieCard } from "@/components/movies/movie-card"
 import { MoviesCountryPanel } from "@/components/movies/movies-country-panel"
+import { CatalogSidebar, langLabel, type SidebarGroup } from "@/components/public/catalog-sidebar"
 import type { MovieFacets, MovieListItem } from "@/lib/movies-list"
+
+/** Year-band categories sort by their leading year (newest first); everything else is a genre. */
+const YEAR_BAND = /^(\d{4})(-\d{4})?$/
+const NEW_RELEASES = /new releases/i
+
+function buildMovieSidebarGroups(facets: MovieFacets, initialTotal: number): SidebarGroup[] {
+  const yearBands = facets.categories
+    .filter((c) => YEAR_BAND.test(c.name) || NEW_RELEASES.test(c.name))
+    .sort((a, b) => {
+      const ya = parseInt(a.name.match(/\d{4}/)?.[0] ?? "0", 10)
+      const yb = parseInt(b.name.match(/\d{4}/)?.[0] ?? "0", 10)
+      return yb - ya
+    })
+  const genres = facets.categories
+    .filter((c) => !YEAR_BAND.test(c.name) && !NEW_RELEASES.test(c.name))
+    .sort((a, b) => b.count - a.count)
+
+  const groups: SidebarGroup[] = []
+  if (yearBands.length > 0) {
+    groups.push({ label: "Years", entries: yearBands.map((c) => ({ key: `g:${c.name}`, label: c.name, count: c.count })) })
+  }
+  if (genres.length > 0) {
+    groups.push({ label: "Genres", entries: genres.map((c) => ({ key: `g:${c.name}`, label: c.name, count: c.count })) })
+  }
+  if (facets.languages.length > 0) {
+    groups.push({
+      label: "Language",
+      entries: facets.languages.slice(0, 16).map((l) => ({ key: `l:${l.code}`, label: langLabel(l.code), count: l.count })),
+    })
+  }
+  void initialTotal
+  return groups
+}
 
 /**
  * MoviesDiscovery — the interactive island behind /movies/.
@@ -207,12 +241,42 @@ export function MoviesDiscovery({
   const chipClasses =
     "whitespace-nowrap rounded-full border border-[#233041] bg-[#0C1520] px-3 py-1.5 text-[12px] text-[#B8C4D4] transition-colors hover:border-[#3C4D64] aria-pressed:border-[#E5093A] aria-pressed:bg-[#E5093A] aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFBD75]"
 
+  // Xtream-style left rail — years / genres / language groups with live counts.
+  const sidebarGroups = buildMovieSidebarGroups(facets, initialTotal)
+  const sidebarActiveKey = state.genre !== "" ? `g:${state.genre}` : state.language !== "" ? `l:${state.language}` : ""
+  const sidebarSelect = (key: string) => {
+    if (key === "") {
+      clearAll()
+      return
+    }
+    const sep = key.indexOf(":")
+    const kind = key.slice(0, sep)
+    const value = key.slice(sep + 1)
+    if (kind === "g") change("genre", value)
+    else if (kind === "l") change("language", value)
+  }
+
   return (
     <>
-      <div className={hasCountryData ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_246px]" : ""}>
+      <div className="grid items-start gap-6 lg:grid-cols-[276px_minmax(0,1fr)]">
+        {/* Xtream-style category rail (desktop) — chips remain below lg */}
+        <div className="hidden lg:block">
+          <CatalogSidebar
+            title="Genres"
+            totalCount={initialTotal}
+            totalLabel="movies"
+            allLabel="All Movies"
+            groups={sidebarGroups}
+            activeKey={sidebarActiveKey}
+            onSelect={sidebarSelect}
+            onReset={clearAll}
+            hasSelection={hasFilters}
+            searchPlaceholder="Search genres..."
+          />
+        </div>
         <div className="min-w-0">
-          {/* category chips */}
-          <nav id="categories" aria-label="Movie categories" className="scroll-mt-24 pb-1 pt-5">
+          {/* category chips (mobile/tablet — the desktop rail replaces them) */}
+          <nav id="categories" aria-label="Movie categories" className="scroll-mt-24 pb-1 pt-5 lg:hidden">
             <div className="flex max-h-[130px] flex-wrap gap-2 overflow-auto">
               <button
                 type="button"
@@ -258,7 +322,7 @@ export function MoviesDiscovery({
               value={state.language}
               onChange={(e) => change("language", e.target.value)}
               aria-label="Language"
-              className={`max-w-[175px] ${selectClasses}`}
+              className={`max-w-[175px] lg:hidden ${selectClasses}`}
             >
               <option value="">All languages</option>
               {facets.languages.map((l) => (
@@ -271,7 +335,7 @@ export function MoviesDiscovery({
               value={state.year}
               onChange={(e) => change("year", e.target.value)}
               aria-label="Release year"
-              className={`max-w-[175px] ${selectClasses}`}
+              className={`max-w-[175px] lg:hidden ${selectClasses}`}
             >
               <option value="">All years</option>
               {facets.years.map((y) => (

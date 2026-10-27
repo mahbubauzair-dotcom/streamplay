@@ -12,8 +12,9 @@ import { ViewMovies } from "@/components/views/view-movies"
 import { ViewSeries } from "@/components/views/view-series"
 import { ViewMovie } from "@/components/views/view-movie"
 import { ViewShow } from "@/components/views/view-show"
-import { InfoDialogHost } from "@/components/tv/info-dialogs"
+import { InfoDialogHost, openInfo } from "@/components/tv/info-dialogs"
 import { AuthDialogHost } from "@/components/auth/auth-dialog"
+import { openAuthDialog } from "@/lib/auth/use-auth"
 import { BottomNav } from "@/components/tv/bottom-nav"
 import { fetchMeta } from "@/lib/api"
 import { useHashRoute } from "@/lib/router"
@@ -49,6 +50,17 @@ export function AppShell({ initialRoute }: { initialRoute?: Route }) {
       window.location.replace(target)
     }
   }, [route.name])
+
+  // Header parity with the public landing pages: their Devices / notifications /
+  // sign-in controls deep-link into the app via hash (/#/devices, /#/notifications,
+  // /#/signin). This translates those hashes into the exact dialogs the in-app
+  // navbar buttons open, so both headers behave identically.
+  useEffect(() => {
+    const h = window.location.hash
+    if (h === "#/devices") openInfo("devices")
+    else if (h === "#/notifications") openInfo("notifications")
+    else if (h === "#/signin") openAuthDialog("signin")
+  }, [])
 
   // boot: hydrate local state + load catalog metadata
   useEffect(() => {

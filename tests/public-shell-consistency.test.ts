@@ -23,7 +23,7 @@ const ROOT = path.join(import.meta.dir, "..")
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
 
 /** Labels in the in-app navbar (components/tv/navbar.tsx), in order. */
-const APP_NAV_LABELS = ["Home", "Watch", "Live TV", "Movies", "Webseries", "Drama", "My List"]
+const APP_NAV_LABELS = ["Home", "Watch", "Live TV", "Movies", "Webseries", "Drama", "My List", "Devices"]
 
 describe("public header nav mirrors the app navbar", () => {
   const nav = read("src/components/public/public-nav.tsx")
@@ -41,6 +41,7 @@ describe("public header nav mirrors the app navbar", () => {
     expect(nav).toContain('{ href: "/webseries/", label: "Webseries"')
     expect(nav).toContain('{ href: "/drama/", label: "Drama"')
     expect(nav).toContain('{ href: "/#/favorites", label: "My List"')
+    expect(nav).toContain('{ href: "/#/devices", label: "Devices"')
   })
 
   test("every nav entry is a crawlable anchor with active-state support", () => {

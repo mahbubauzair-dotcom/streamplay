@@ -18,3 +18,7 @@ data/tmdb/titles.json
 # build artifacts
 tsconfig.tsbuildinfo
 package-lock.json
+
+# video-analysis workspace + owner uploads (never ship)
+frames/
+upload/

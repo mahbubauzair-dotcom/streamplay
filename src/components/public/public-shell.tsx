@@ -19,6 +19,7 @@ const FOOTER_NAV = [
   { href: "/webseries/", label: "Webseries" },
   { href: "/drama/", label: "Drama" },
   { href: "/#/favorites", label: "My List" },
+  { href: "/#/devices", label: "Devices" },
 ] as const;
 
 export function PublicShell({ children }: { children: ReactNode }) {

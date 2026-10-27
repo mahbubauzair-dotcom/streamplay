@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { SeriesCard } from "@/components/webseries/series-card"
 import { WebseriesSeasonsPanel } from "@/components/webseries/webseries-seasons-panel"
+import { CatalogSidebar, langLabel, type SidebarGroup } from "@/components/public/catalog-sidebar"
 import type { SeriesFacets, SeriesListItem } from "@/lib/series-list"
 
 /**
@@ -211,12 +212,74 @@ export function WebseriesDiscovery({
     hasFilters,
   }
 
+  // Xtream-style left rail — language / years / seasons groups with live counts.
+  const sidebarGroups: SidebarGroup[] = []
+  if (facets.languages.length > 0) {
+    sidebarGroups.push({
+      label: "Language",
+      entries: facets.languages.slice(0, 16).map((l) => ({ key: `l:${l.code}`, label: langLabel(l.code), count: l.count })),
+    })
+  }
+  if (facets.years.length > 0) {
+    sidebarGroups.push({
+      label: "Years",
+      entries: facets.years.slice(0, 12).map((y) => ({ key: `y:${y.year}`, label: String(y.year), count: y.count })),
+    })
+  }
+  if (facets.seasons.length > 0) {
+    sidebarGroups.push({
+      label: "Seasons",
+      entries: facets.seasons
+        .filter((s) => s.seasons >= 1 && s.seasons <= 10)
+        .map((s) => ({
+          key: `s:${s.seasons}`,
+          label: `${s.seasons} season${s.seasons === 1 ? "" : "s"}+`,
+          count: s.count,
+        })),
+    })
+  }
+  const sidebarActiveKey =
+    state.language !== "" ? `l:${state.language}` : state.year !== "" ? `y:${state.year}` : state.seasons !== "" ? `s:${state.seasons}` : ""
+  const sidebarSelect = (key: string) => {
+    if (key === "") {
+      clearAll()
+      return
+    }
+    const sep = key.indexOf(":")
+    const kind = key.slice(0, sep)
+    const value = key.slice(sep + 1)
+    if (kind === "l") change("language", value)
+    else if (kind === "y") change("year", value)
+    else if (kind === "s") change("seasons", value)
+  }
+
   return (
     <>
-      <div className={hasSeasonData ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_246px]" : ""}>
+      <div
+        className={
+          hasSeasonData
+            ? "grid items-start gap-6 lg:grid-cols-[276px_minmax(0,1fr)_246px]"
+            : "grid items-start gap-6 lg:grid-cols-[276px_minmax(0,1fr)]"
+        }
+      >
+        {/* Xtream-style category rail (desktop) — chips remain below lg */}
+        <div className="hidden lg:block">
+          <CatalogSidebar
+            title="Categories"
+            totalCount={initialTotal}
+            totalLabel="series"
+            allLabel="All Series"
+            groups={sidebarGroups}
+            activeKey={sidebarActiveKey}
+            onSelect={sidebarSelect}
+            onReset={clearAll}
+            hasSelection={hasFilters}
+            searchPlaceholder="Search categories..."
+          />
+        </div>
         <div className="min-w-0">
-          {/* language chips */}
-          <nav id="languages" aria-label="Series languages" className="scroll-mt-24 pb-1 pt-5">
+          {/* language chips (mobile/tablet — the desktop rail replaces them) */}
+          <nav id="languages" aria-label="Series languages" className="scroll-mt-24 pb-1 pt-5 lg:hidden">
             <div className="flex max-h-[130px] flex-wrap gap-2 overflow-auto">
               <button type="button" aria-pressed={state.language === ""} onClick={() => change("language", "")} className={chipClasses}>
                 All languages
@@ -257,7 +320,7 @@ export function WebseriesDiscovery({
               value={state.language}
               onChange={(e) => change("language", e.target.value)}
               aria-label="Language"
-              className={`max-w-[175px] ${selectClasses}`}
+              className={`max-w-[175px] lg:hidden ${selectClasses}`}
             >
               <option value="">All languages</option>
               {facets.languages.map((l) => (
@@ -270,7 +333,7 @@ export function WebseriesDiscovery({
               value={state.year}
               onChange={(e) => change("year", e.target.value)}
               aria-label="Release year"
-              className={`max-w-[175px] ${selectClasses}`}
+              className={`max-w-[175px] lg:hidden ${selectClasses}`}
             >
               <option value="">All years</option>
               {facets.years.map((y) => (
@@ -283,7 +346,7 @@ export function WebseriesDiscovery({
               value={state.sort}
               onChange={(e) => change("sort", e.target.value)}
               aria-label="Sort series"
-              className={`max-w-[175px] ${selectClasses}`}
+              className={`max-w-[175px] lg:hidden ${selectClasses}`}
             >
               <option value="title">Title A–Z</option>
               <option value="year">Newest release</option>

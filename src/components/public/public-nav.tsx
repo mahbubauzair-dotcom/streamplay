@@ -3,18 +3,22 @@
 /**
  * Header navigation for the PUBLIC pages — mirrors the in-app navbar
  * (components/tv/navbar.tsx): same labels, same order, same active-underline
- * treatment, same hamburger below 900px. Client component only because the
- * active section is derived from the live pathname; every entry is a real
+ * treatment, same hamburger below 900px, and the SAME right-side action
+ * cluster (search · notifications · Sign in) so every page of the site
+ * carries an identical header. Client component only because the active
+ * section is derived from the live pathname; every entry is a real
  * crawlable <a>/<Link> anchor, so SSR output (and SEO) is unchanged.
  *
- * "My List" lives inside the app (hash route) — it links into the SPA like
- * the "Watch on StreamPlay" buttons do. It is never marked active here.
+ * App-only destinations deep-link into the SPA via hash: "My List" →
+ * /#/favorites, "Devices" → /#/devices, notifications → /#/notifications,
+ * Sign in → /#/signin (AppShell translates those hashes into the same
+ * dialogs the in-app navbar opens). They are never marked active here.
  */
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Drama, Heart, House, LayoutGrid, Menu, MonitorPlay, Radio, X } from "lucide-react"
+import { Bell, Drama, Heart, House, LayoutGrid, LogIn, Menu, MonitorPlay, Radio, Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export const PUBLIC_NAV = [
@@ -25,6 +29,7 @@ export const PUBLIC_NAV = [
   { href: "/webseries/", label: "Webseries", match: (p: string) => p.startsWith("/webseries") },
   { href: "/drama/", label: "Drama", match: (p: string) => p.startsWith("/drama") },
   { href: "/#/favorites", label: "My List", match: () => false },
+  { href: "/#/devices", label: "Devices", match: () => false },
 ] as const
 
 export function PublicNav() {
@@ -61,6 +66,9 @@ export function PublicNav() {
       />
     )
 
+  const iconBtn =
+    "flex h-9 w-9 items-center justify-center rounded-full text-[#e9edf5] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring"
+
   return (
     <>
       {/* desktop nav — same breakpoint and styling as the in-app navbar */}
@@ -82,16 +90,33 @@ export function PublicNav() {
         })}
       </nav>
 
-      {/* mobile hamburger — below 900px, same as the in-app navbar */}
-      <button
-        onClick={() => setMenuOpen((o) => !o)}
-        className="ml-auto flex h-9 w-9 flex-none items-center justify-center rounded-full text-[#e9edf5] transition-colors hover:text-[#ff315f] focus-visible:outline-2 focus-visible:outline-ring min-[900px]:hidden"
-        aria-label={menuOpen ? "Close menu" : "Open menu"}
-        aria-expanded={menuOpen}
-        aria-controls="sp-public-nav"
-      >
-        {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-      </button>
+      {/* right-side action cluster — mirrors the in-app navbar (search · notifications · Sign in) */}
+      <div className="ml-auto flex flex-none items-center gap-[clamp(8px,1.2vw,16px)] min-[900px]:ml-0">
+        <Link href="/#/browse" className={iconBtn} aria-label="Search channels, movies and series" title="Search">
+          <Search className="h-[18px] w-[18px]" />
+        </Link>
+        <Link href="/#/notifications" className={cn(iconBtn, "hidden min-[900px]:flex")} aria-label="Notifications" title="Notifications">
+          <Bell className="h-[18px] w-[18px]" />
+        </Link>
+        <Link
+          href="/#/signin"
+          className="flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E5093A] to-[#C20442] px-3.5 text-xs font-semibold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <LogIn className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Sign in</span>
+        </Link>
+
+        {/* mobile hamburger — below 900px, same as the in-app navbar */}
+        <button
+          onClick={() => setMenuOpen((o) => !o)}
+          className={cn(iconBtn, "min-[900px]:hidden")}
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={menuOpen}
+          aria-controls="sp-public-nav"
+        >
+          {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      </div>
 
       <nav
         id="sp-public-nav"
@@ -109,6 +134,7 @@ export function PublicNav() {
               : n.label === "Movies" ? MonitorPlay
               : n.label === "Webseries" ? MonitorPlay
               : n.label === "Drama" ? Drama
+              : n.label === "Devices" ? MonitorPlay
               : Heart
             return (
               <Link
