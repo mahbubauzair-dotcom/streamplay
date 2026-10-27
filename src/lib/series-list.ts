@@ -1,6 +1,7 @@
 import "server-only"
 import {
   findPublicSeriesByTitle,
+  poolEpisodesTotal,
   queryPublicSeries,
   seriesFacets,
   type PublicSeriesRow,
@@ -11,11 +12,11 @@ import { buildRegistry } from "@/lib/seo/registry"
 /**
  * Server-side series list assembly shared by the /webseries/ SSR page and
  * the /api/catalog/series route. Uses the eligible public pool
- * (lib/zeo.queryPublicSeries — the same series that have real SEO registry
- * entries) and attaches detailUrl ONLY when a real public detail page
- * exists (existing /webseries/<slug>-<id>/ routes). No fields are invented:
- * season counts come from the real episodes table, and series without
- * episode rows simply omit the season label.
+ * (lib/zeo.queryPublicSeries — the full eps>0 library, see lib/zeo.ts) and
+ * attaches detailUrl ONLY when a real public detail page exists (existing
+ * /webseries/<slug>-<id>/ routes). No fields are invented: season counts
+ * come from the real episodes table, and series without episode rows simply
+ * omit the season label.
  */
 
 export interface SeriesListItem {
@@ -77,7 +78,7 @@ export function listSeries(params: {
   return { items, total: result.total, page: result.page, limit: result.limit }
 }
 
-export { seriesFacets }
+export { seriesFacets, poolEpisodesTotal as seriesEpisodesTotal }
 
 // ---------- hero spotlight ----------
 

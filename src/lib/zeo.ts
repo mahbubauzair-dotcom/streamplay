@@ -365,16 +365,19 @@ export function movieFacets(): MovieFacets {
 // ---------- public series pool (used by /webseries/) ----------
 
 /**
- * Public series pool for /webseries/ — FULL library scale (owner directive
- * 2026-10-28). Gates kept: eps > 0 (a series with no episodes has nothing to
- * play — every listed card must be playable) and name length >= 3
- * (SERIES_NAME_MIN). Gates dropped: poster-present (missing artwork renders
- * the gradient title fallback) and the sane-year filter (yearless series
- * render without a year, sort to the bottom, and never enter the year facet).
- * Detail URLs still attach only for registry titles — cards without one open
- * the app player via appUrl. Counts always match the grid.
+ * Public series pool for /webseries/ — the ENTIRE library, no name-length
+ * gate (owner directive 2026-10-28: every number a card advertises must be
+ * browsable). The old name >= 3 quality gate silently hid real short-titled
+ * shows — '24' (192 eps), '3%' (118), 'V', 'S', 'O', two-letter Arabic soaps
+ * — leaving 595 real episode rows unreachable while the homepage Episodes
+ * stat advertised them. Gates kept: eps > 0 (a series with no episodes has
+ * nothing to play — every listed card must be playable) and a non-blank
+ * name. Gates dropped: poster-present (missing artwork renders the gradient
+ * title fallback) and the sane-year filter (yearless series render without
+ * a year, sort to the bottom, and never enter the year facet). Detail URLs
+ * still attach only for registry titles — cards without one open the app
+ * player via appUrl. Counts always match the grid.
  */
-const SERIES_NAME_MIN = 3
 
 export interface PublicSeriesRow {
   id: number
@@ -390,6 +393,7 @@ export interface PublicSeriesRow {
 const globalForSeriesPool = globalThis as unknown as {
   __streamPlaySeriesSeasons?: Map<number, number>
   __streamPlaySeriesPool?: PublicSeriesRow[]
+  __streamPlayPoolEpisodes?: number
 }
 
 function seriesSeasonCounts(): Map<number, number> {
@@ -412,7 +416,7 @@ function publicSeriesPool(): PublicSeriesRow[] {
     .prepare(
       `SELECT id, name, year, langs, eps, logo FROM series
        WHERE eps > 0
-         AND LENGTH(TRIM(name)) >= ${SERIES_NAME_MIN}`
+         AND TRIM(name) != ''`
     )
     .all() as Array<Omit<PublicSeriesRow, "seasons">>
   const seasons = seriesSeasonCounts()
@@ -421,6 +425,29 @@ function publicSeriesPool(): PublicSeriesRow[] {
     .map((r) => ({ ...r, seasons: seasons.get(r.id) ?? null }))
   globalForSeriesPool.__streamPlaySeriesPool = pool
   return pool
+}
+
+/**
+ * Episode rows reachable through the public pool — the exact number behind
+ * the homepage "Series Episodes" stat. Every episode row in the dataset
+ * belongs to a series (zero orphans), so once the pool covers all eps>0
+ * series this equals the episodes table size; the explicit join keeps the
+ * number honest by construction even if a future sync adds series whose
+ * metadata says eps = 0 while episode rows exist.
+ */
+export function poolEpisodesTotal(): number {
+  if (globalForSeriesPool.__streamPlayPoolEpisodes != null) {
+    return globalForSeriesPool.__streamPlayPoolEpisodes
+  }
+  const row = load()
+    .prepare(
+      `SELECT COUNT(*) AS n FROM episodes e
+       JOIN series s ON e.sid = s.id
+       WHERE s.eps > 0 AND TRIM(s.name) != ''`
+    )
+    .get() as { n: number }
+  globalForSeriesPool.__streamPlayPoolEpisodes = row.n
+  return row.n
 }
 
 export function queryPublicSeries(params: {

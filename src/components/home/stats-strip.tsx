@@ -11,13 +11,17 @@ import { useEffect, useState } from "react"
  *   - channels: /api/catalog/meta (stats.channels — the live-TV directory)
  *   - movies:   /api/catalog/movies total (the exact pool /movies browses)
  *   - series:   /api/catalog/series total (the exact pool /webseries browses)
- *   - episodes: /api/zeo/meta (every real episode row in the dataset)
+ *   - episodes: /api/catalog/series episodesTotal (episode rows reachable
+ *     through that exact pool — 100% of the dataset; /api/zeo/meta episodes
+ *     stays as fallback and is identical once the pool covers every series)
  * No invented data: if an endpoint is unavailable the affected card renders
  * an em dash.
  */
 
-interface CatalogListTotal {
+interface CatalogSeriesList {
   total: number
+  /** episode rows reachable through this exact pool (see /api/catalog/series) */
+  episodesTotal?: number
 }
 
 interface ZeoMeta {
@@ -53,23 +57,28 @@ export function CatalogStatsStrip() {
       .catch(() => {})
 
     fetch("/api/catalog/movies?limit=1")
-      .then((r) => (r.ok ? (r.json() as Promise<CatalogListTotal>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<CatalogSeriesList>) : null))
       .then((d) => {
         if (alive && typeof d?.total === "number") setMovies(d.total)
       })
       .catch(() => {})
 
     fetch("/api/catalog/series?limit=1")
-      .then((r) => (r.ok ? (r.json() as Promise<CatalogListTotal>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<CatalogSeriesList>) : null))
       .then((d) => {
-        if (alive && typeof d?.total === "number") setSeries(d.total)
+        if (!alive || d == null) return
+        if (typeof d.total === "number") setSeries(d.total)
+        if (typeof d.episodesTotal === "number") setEpisodes(d.episodesTotal)
       })
       .catch(() => {})
 
     fetch("/api/zeo/meta")
       .then((r) => (r.ok ? (r.json() as Promise<ZeoMeta>) : null))
       .then((d) => {
-        if (alive && typeof d?.episodes === "number") setEpisodes(d.episodes)
+        // fallback only — the pool-exact episodesTotal wins when present
+        if (alive && typeof d?.episodes === "number") {
+          setEpisodes((prev) => (prev == null ? d.episodes : prev))
+        }
       })
       .catch(() => {})
 

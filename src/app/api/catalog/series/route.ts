@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { listSeries, seriesFacets } from "@/lib/series-list"
+import { listSeries, seriesEpisodesTotal, seriesFacets } from "@/lib/series-list"
 
 export const dynamic = "force-dynamic"
 
@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic"
  * Detail URLs only for series with real public detail pages; season counts
  * come from the episodes table; no country field is ever returned (dataset
  * carries none). `facets=1` serves the pool-wide facet counts (they do not
- * change with filtering).
+ * change with filtering). `episodesTotal` = episode rows reachable through
+ * this exact pool — the homepage "Series Episodes" stat reads it so the
+ * card can never disagree with what /webseries actually exposes.
  */
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
@@ -36,9 +38,10 @@ export async function GET(req: NextRequest) {
   })
 
   const facets = sp.get("facets") === "1" ? seriesFacets() : undefined
+  const episodesTotal = seriesEpisodesTotal()
 
   return NextResponse.json(
-    { ...result, facets },
+    { ...result, episodesTotal, facets },
     {
       headers: {
         // catalogue rows change only when the dataset is rebuilt, so a short
