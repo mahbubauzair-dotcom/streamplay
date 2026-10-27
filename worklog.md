@@ -684,3 +684,20 @@ Work Log:
 
 Stage Summary:
 - ALL THREE owner tasks LIVE ON PRODUCTION: /drama (Indian/Pakistani priority), trio sections on every content page, daily IPTV auto-sync (cron active + secrets set + first bot run green). Repo clean @ 4450ebb. Owner reminders: revoke BOTH exposed PATs (ghp_Mtlj…, ghp_EBCy…), /admin login acceptance pending.
+
+---
+Task ID: 35
+Agent: main (Z.ai)
+Task: "Watch the Xtream-Masters WebPlayer video and tell me your findings... make sure all pages header must be same" — video analysis + header unification + Xtream-style category sidebars
+
+Work Log:
+- Video analysis: extracted 41 keyframes (fps 1/5) from upload/Xtream-Masters WebPlayer (1).mp4 (3:24, 720p), built 6 contact sheets (PIL), analyzed all via z-ai vision in parallel. Findings: one identical header everywhere (logo | Live TV/Movies/Series/EPG | Catch Up/Favourites/Latest/Search | profile); every page = left sidebar (categories + counts) + content grid with skeleton swap; Movies sidebar = All Movies 220260 / Favourites / Recently Added / EN - 2026 New Releases 1569 / EN - 2023~2025 7264 / EN - Classics 1882 / EN - Action & Adventure 3385 / IN - Hindi... groups; Series = language groups (AR 647, IN - Tamil 55, NL 498...); Live TV = channel-group Categories sidebar with Reset
+- ROOT CAUSE of the 30-day header complaint found: TWO different headers in production — in-app SPA pages have Devices + Sign in + search/bell icons; SEO landing pages (/movies, /live-tv, /webseries, /drama, /browse) lacked all of them. Owner's two screenshots captured exactly these two headers
+- Header parity: PublicNav now carries Devices (→/#/devices) + search (→/#/browse) + notifications (→/#/notifications) + Sign in pill (→/#/signin); AppShell translates those hashes into the same openInfo/openAuthDialog the in-app navbar opens; FOOTER_NAV gains Devices; public-shell-consistency test updated to the true 8-item contract (in-app navbar always had Devices — test list was stale)
+- Xtream-style sidebars: new src/components/public/catalog-sidebar.tsx (sticky, scrollable, search box, grouped entries with live counts, active gradient highlight, Reset); /movies gets Genres rail (Years: 2026 New Releases/2023-2025/2020-2022...; Genres: Action & Adventure/Animation/Comedy/Thriller & Horror...; Language: EN — English/IN — Hindi... from movieFacets); /webseries gets Categories rail (Language/Years/Seasons+); chips + language/year selects remain below lg only; /drama gets server-rendered tier rail (All Dramas + 4 tiers with counts, anchor nav)
+- All counts derive from the SAME eligible public pools the grids browse (movieFacets/seriesFacets) — chip counts always match filtering results; no invented data
+- Fixed tooling trap: bash/Read output renders corrupted (eats [m sequences as ANSI) — verify file bytes with od -c, not copied grep output
+- Verified: 225/225 tests, tsc src clean, next build success, local smoke: sidebars + Devices/Sign in on ALL 6 routes
+
+Stage Summary:
+- Committed 780cd0c (local main, on top of fb8caf0; fb8caf0 is docs-only still unpushed). NOT DEPLOYED: owner GitHub PAT ghp_EBCy... returns 401 Bad credentials (revoked/expired), no Vercel token in sandbox. Need fresh GitHub PAT to push (Vercel auto-deploys) — sandbox wiped stored credentials
