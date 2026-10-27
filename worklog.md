@@ -778,3 +778,22 @@ Work Log:
 
 Stage Summary:
 - Commit 299e75d deployed. /movies 1,459 -> 90,021; /webseries 5,599 -> 8,857; page headers, sidebars, and home stat cards all agree; playback chain verified live. Owner's count-consistency complaint resolved at library scale.
+
+---
+Task ID: 41
+Agent: main (Z.ai)
+Task: "357k series episodes ?" — verify the Episodes stat is real and 100% browsable
+
+Work Log:
+- Verified Task 40 deployment state: /movies 90,021, /webseries 8,857 live (one stale Vercel SWR edge response showed 9,002 — cache-busted re-check confirmed 90,021; page HTML shows 90,021)
+- Quantified episodes: DB-wide episode rows 356,853 local / 355,544 prod; series.eps metadata sums to 387k (provider overcount — card correctly uses real rows, not metadata)
+- Found real bug: name>=3 gate excluded 9 series ('24' 192 eps, '3%' 118, 'V', 'S', 'O', 21, Mo, 2-letter Arabic soaps سر/هي) = 595 real episode rows unreachable while the homepage stat advertised them
+- Verified gate-drop safety: 0 series with blank names, 0 series with eps<=0, 0 orphan episode rows → pool covers 100% of episode rows
+- zeo.ts: dropped SERIES_NAME_MIN gate (TRIM(name)!='' guard kept); added poolEpisodesTotal() = episode rows JOINed to the exact pool (process-cached)
+- /api/catalog/series now exposes episodesTotal; homepage stat strip Episodes card reads it (zeo/meta fallback) — cards can never disagree with /webseries by construction
+- Verified: tsc src clean, 230/230 tests, build OK (OOM on first build → pkill zombies + retry), local smoke (total 8,922, episodesTotal 356,853, '21'/'24'/'3%' on page 1, search '24' → 192 eps)
+- Deployed 7a50056; production: /webseries 8,866, episodesTotal 355,544 (= zeo/meta exactly), search '24' live
+- Playback proof on prod: /api/zeo/vod?kind=ep&id=385335 (series '24' ep 1) → HTTP 200 video/x-matroska, 88.8 MB real bytes streamed in 45s; health check 25/25
+
+Stage Summary:
+- Commit 7a50056 deployed. Episodes stat (356k) is now real, pool-exact and 100% browsable: every one of the 355,544 prod episode rows belongs to a listed, playable series. Short-titled real shows restored. Stat cards = browse pages by construction (movies/series/episodes all read the same pools).
