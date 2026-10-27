@@ -721,6 +721,55 @@ export function featuredSeriesEntries(all: RegistryEntry[], limit = 48): Registr
     .slice(0, limit);
 }
 
+// ---------- catalog sections (New Releases / 2026 Releases / Trending Now) ----------
+
+/** Release year parsed from the trailing "(YYYY)" of a landing h1
+ * ("Name (2024)"). Null when the title carries no plausible year. */
+export function entryYear(e: RegistryEntry): number | null {
+  const m = e.h1.match(/\((\d{4})\)\s*$/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  return y >= 1900 && y <= MAX_PLAUSIBLE_YEAR ? y : null;
+}
+
+/** "New Releases" wall — titles with a release year, newest first,
+ * deterministic title tiebreak. Verified catalog fields only. */
+export function newReleaseEntries(entries: RegistryEntry[], limit = 24): RegistryEntry[] {
+  return entries
+    .map((e) => ({ e, y: entryYear(e) }))
+    .filter((x): x is { e: RegistryEntry; y: number } => x.y != null)
+    .sort((a, b) => b.y - a.y || a.e.h1.localeCompare(b.e.h1))
+    .slice(0, limit)
+    .map((x) => x.e);
+}
+
+/** Exact release-year wall (the "2026 Releases" section). */
+export function yearEntries(entries: RegistryEntry[], year: number, limit = 24): RegistryEntry[] {
+  return entries
+    .filter((e) => entryYear(e) === year)
+    .sort((a, b) => a.h1.localeCompare(b.h1))
+    .slice(0, limit);
+}
+
+/** "Trending Now" for series/dramas — the biggest libraries first (most
+ * episodes), Latin-script titles only (public-wall norm, mirrors
+ * featuredSeriesEntries). Long-running daily serials lead. */
+export function trendingSeriesEntries(entries: RegistryEntry[], limit = 24): RegistryEntry[] {
+  return entries
+    .filter((e) => e.eps != null && e.eps > 0 && isBasicLatinTitle(e.h1))
+    .sort((a, b) => b.eps! - a.eps! || a.h1.localeCompare(b.h1))
+    .slice(0, limit);
+}
+
+/** "Trending Now" for movies — the freshest catalogue additions. The provider
+ * assigns stream ids sequentially, so higher ids were uploaded more recently. */
+export function trendingMovieEntries(entries: RegistryEntry[], limit = 24): RegistryEntry[] {
+  return entries
+    .filter((e) => e.movieId != null)
+    .sort((a, b) => b.movieId! - a.movieId! || a.h1.localeCompare(b.h1))
+    .slice(0, limit);
+}
+
 // ---------- page-side lookups ----------
 
 function findBySlug(list: RegistryEntry[], slug: string): RegistryEntry | null {

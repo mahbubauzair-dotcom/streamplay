@@ -1,0 +1,51 @@
+name: daily-catalog-sync
+
+# Daily IPTV catalog sync — any movie / web series / drama the provider adds
+# to the IPTV panel lands on StreamPlay automatically within ~24h:
+#   fetch playlist -> rebuild zeo.db -> sanity checks -> commit zeo.db.gz ->
+#   push -> Vercel auto-deploys the fresh catalog.
+#
+# REQUIRED repo secrets (Settings -> Secrets and variables -> Actions):
+#   XTREAM_HOST  e.g. http://stream.playbeat.live:8880
+#   XTREAM_USER  IPTV line username
+#   XTREAM_PASS  IPTV line password
+# OPTIONAL:
+#   VERCEL_DEPLOY_HOOK  Vercel Deploy Hook URL (backup deploy trigger)
+# See docs/daily-sync.md for the full setup guide.
+
+on:
+  schedule:
+    # 21:30 UTC daily = 02:30 PKT / 03:00 IST — off-peak for the provider
+    - cron: "30 21 * * *"
+  workflow_dispatch: {} # manual "Run workflow" button
+
+permissions:
+  contents: write # the sync commits data/zeo/zeo.db.gz to main
+
+concurrency:
+  group: daily-catalog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync catalog (fetch -> build -> sanity -> commit)
+        env:
+          XTREAM_HOST: ${{ secrets.XTREAM_HOST }}
+          XTREAM_USER: ${{ secrets.XTREAM_USER }}
+          XTREAM_PASS: ${{ secrets.XTREAM_PASS }}
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: bash scripts/sync_catalog.sh commit
+
+      - name: Failure notice
+        if: failure()
+        run: |
+          echo "::error::Daily catalog sync failed. Check the step above."
+          echo "Common causes: provider unreachable/down, IPTV line credentials"
+          echo "expired (XTREAM_* secrets), or the sanity floor tripped because"
+          echo "the provider returned a partial playlist. The previous catalog"
+          echo "stays live — this run shipped nothing."

@@ -7,7 +7,15 @@ import {
   SectionNote,
   GridWrap,
 } from "@/components/public/public-shell";
-import { buildRegistry, type RegistryEntry } from "@/lib/seo/registry";
+import { CatalogSection } from "@/components/public/catalog-sections";
+import {
+  buildRegistry,
+  entryYear,
+  newReleaseEntries,
+  trendingSeriesEntries,
+  yearEntries,
+  type RegistryEntry,
+} from "@/lib/seo/registry";
 import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
@@ -60,10 +68,24 @@ export default function DramaPage() {
   const cardSub = (e: RegistryEntry) => {
     const bits: string[] = [];
     if (e.eps != null) bits.push(`${e.eps.toLocaleString("en-US")} episode${e.eps === 1 ? "" : "s"}`);
-    const year = e.title.match(/\((\d{4})\)$/);
-    if (year) bits.push(year[1]);
+    const year = entryYear(e);
+    if (year) bits.push(String(year));
     return bits.join(" · ") || undefined;
   };
+  // Discovery walls — the same trio every content page carries, placed after
+  // the tiered Indian/Pakistani walls so the owner's drama priority leads.
+  // The set is the flattened tier walls (the page's actual data): drama
+  // entries reused from /webseries/ live only in the tiers, not reg.dramas.
+  const currentYear = new Date().getFullYear();
+  const dramaWall = [
+    ...reg.dramaTiers.dailySoaps,
+    ...reg.dramaTiers.hindiShows,
+    ...reg.dramaTiers.pakistani,
+    ...reg.dramaTiers.indianSeries,
+  ];
+  const newReleases = newReleaseEntries(dramaWall, 24);
+  const thisYear = yearEntries(dramaWall, currentYear, 24);
+  const trending = trendingSeriesEntries(dramaWall, 24);
 
   return (
     <PublicShell>
@@ -108,6 +130,27 @@ export default function DramaPage() {
             </CardGrid>
           </section>
         ))}
+        <CatalogSection
+          heading="New Releases"
+          blurb="Dramas and serials with the newest release years in the catalogue."
+          entries={newReleases}
+          linkHref="/#/series"
+          linkLabel="Open in app"
+        />
+        <CatalogSection
+          heading={`${currentYear} Releases`}
+          blurb={`Every drama the catalogue lists with a ${currentYear} release year.`}
+          entries={thisYear}
+          linkHref="/#/series"
+          linkLabel="Open in app"
+        />
+        <CatalogSection
+          heading="Trending Now"
+          blurb="The longest-running serials on the network — the biggest daily episode libraries right now."
+          entries={trending}
+          linkHref="/#/series"
+          linkLabel="Open in app"
+        />
         <SectionNote>
           Titles are listed with their catalogue episode counts; episode availability inside
           the player may vary. Drama titles without a release year in the catalogue are

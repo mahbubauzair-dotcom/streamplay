@@ -1,7 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicShell, PageIntro, PosterCard, SectionNote } from "@/components/public/public-shell";
-import { buildRegistry, getChannelRecord, type RegistryEntry } from "@/lib/seo/registry";
+import { CatalogSection } from "@/components/public/catalog-sections";
+import {
+  buildRegistry,
+  getChannelRecord,
+  newReleaseEntries,
+  trendingSeriesEntries,
+  yearEntries,
+  type RegistryEntry,
+} from "@/lib/seo/registry";
 import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, jsonLdScript } from "@/lib/seo/jsonld";
@@ -43,6 +51,12 @@ export default function BrowsePage() {
   // series in its approved description, so it must actually surface them.
   const featuredMovies = reg.movies.slice(0, 12);
   const featuredSeries = reg.series.slice(0, 12);
+  // Discovery trio (movies + series mixed), between the featured walls and
+  // the A–Z channel directory — compact (12 cards) to keep the page light.
+  const currentYear = new Date().getFullYear();
+  const mixed = [...reg.movies, ...reg.series];
+  const mixedReleases = newReleaseEntries(mixed, 12);
+  const mixedThisYear = yearEntries(mixed, currentYear, 12);
 
   return (
     <PublicShell>
@@ -102,6 +116,28 @@ export default function BrowsePage() {
           ))}
         </div>
       </section>
+
+      {/* Discovery trio — same sections every StreamPlay page carries */}
+      <div className="mt-10 space-y-10">
+        <CatalogSection
+          heading="New Releases"
+          blurb="The newest release years across movies and series, in one wall."
+          entries={mixedReleases}
+          limit={12}
+        />
+        <CatalogSection
+          heading={`${currentYear} Releases`}
+          blurb={`Movies and series the catalogue lists with a ${currentYear} release year.`}
+          entries={mixedThisYear}
+          limit={12}
+        />
+        <CatalogSection
+          heading="Trending Now"
+          blurb="The biggest libraries on the network — the shows with the most episodes right now."
+          entries={trendingSeriesEntries(reg.series, 12)}
+          limit={12}
+        />
+      </div>
 
       {/* A–Z jump nav */}
       <nav aria-label="Alphabet index" className="mx-auto mt-6 max-w-[1360px] px-5 md:px-12">

@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
       q: sp.get("q") ?? undefined,
       cat: sp.get("cat") ?? undefined,
       lang: sp.get("lang") ?? undefined,
+      year: sp.get("year") ? Number(sp.get("year")) || undefined : undefined,
       sort: sp.get("sort") ?? undefined,
       page: Number(sp.get("page") ?? 1) || 1,
       limit: Number(sp.get("limit") ?? 48) || 48,

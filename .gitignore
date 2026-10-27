@@ -6,6 +6,8 @@ node_modules/
 next-env.d.ts
 preview-server.log
 data/zeo/zeo.db
+# raw provider playlist — embeds credentialed stream URLs, NEVER commit
+data/zeo/playlist_plus.m3u
 *.log
 
 # local env files (never commit)

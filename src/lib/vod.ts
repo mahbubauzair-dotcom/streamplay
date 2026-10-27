@@ -38,6 +38,7 @@ export interface FetchVodMoviesArgs {
   q?: string
   cat?: string
   lang?: string
+  year?: number
   sort?: string
   page?: number
   limit?: number
@@ -49,6 +50,7 @@ export async function fetchVodMovies(args: FetchVodMoviesArgs): Promise<VodPage<
   if (args.q) sp.set("q", args.q)
   if (args.cat) sp.set("cat", args.cat)
   if (args.lang) sp.set("lang", args.lang)
+  if (args.year) sp.set("year", String(args.year))
   if (args.sort) sp.set("sort", args.sort)
   if (args.page) sp.set("page", String(args.page))
   if (args.limit) sp.set("limit", String(args.limit))

@@ -11,6 +11,7 @@
  *   5. Animated Movies — real "Animation" category rail, View all → #/movies?cat=Animation
  *   6. Series — real Zeo series, View all → #/series
  *   7. New Releases — newest release years, honestly labeled
+ *   8. {currentYear} Releases — titles from the current release year
  */
 import { useEffect, useState } from "react"
 import { SpotlightHero } from "@/components/home/hero"
@@ -40,6 +41,7 @@ export function ViewHome() {
         <AnimationRow />
         <SeriesRow />
         <NewReleasesRow />
+        <ReleasesThisYearRow />
       </div>
     </div>
   )
@@ -316,6 +318,54 @@ function NewReleasesRow() {
             logo={m.logo || undefined}
             name={m.name}
             badge={m.year === thisYear ? "NEW" : undefined}
+            meta={[m.year, m.quality].filter(Boolean).join(" · ") || undefined}
+          />
+        ))}
+    </HomeRow>
+  )
+}
+
+// ---------- 8. {currentYear} Releases ----------
+
+function ReleasesThisYearRow() {
+  const [items, setItems] = useState<VodMovie[] | null>(null)
+  const [total, setTotal] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
+  const thisYear = new Date().getFullYear()
+
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchVodMovies({ year: thisYear, sort: "newest", limit: RAIL_SIZE, signal: ac.signal })
+      .then((page) => {
+        setItems(page.items)
+        setTotal(page.total)
+      })
+      .catch(() => setFailed(true))
+    return () => ac.abort()
+  }, [thisYear])
+
+  // no titles for this release year yet — the section stays hidden (honest UI)
+  if (!failed && total === 0) return null
+
+  return (
+    <HomeRow
+      title={`${thisYear} Releases`}
+      subtitle={
+        total != null
+          ? `Everything from the ${thisYear} crop — ${total.toLocaleString()} titles in the catalogue.`
+          : `Everything from the ${thisYear} crop, newly surfaced in the catalogue.`
+      }
+      onViewAll={() => navigate("#/movies?sort=newest")}
+    >
+      {!items && !failed && <RailSkeleton variant="poster" label={`${thisYear} Releases`} />}
+      {failed && <LoadNote label={`${thisYear} releases`} />}
+      {items &&
+        items.map((m) => (
+          <PosterCard
+            key={m.id}
+            href={`#/movie/${m.id}`}
+            logo={m.logo || undefined}
+            name={m.name}
             meta={[m.year, m.quality].filter(Boolean).join(" · ") || undefined}
           />
         ))}

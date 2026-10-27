@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { PublicShell } from "@/components/public/public-shell";
+import { CatalogSection } from "@/components/public/catalog-sections";
 import { WebseriesHero } from "@/components/webseries/webseries-hero";
 import { WebseriesDiscovery } from "@/components/webseries/webseries-discovery";
-import { buildRegistry } from "@/lib/seo/registry";
+import { buildRegistry, newReleaseEntries, trendingSeriesEntries, yearEntries } from "@/lib/seo/registry";
 import { publicPageMetadata } from "@/lib/seo/effective-metadata";
 import { absoluteUrl } from "@/lib/seo/site";
 import { breadcrumbLd, collectionLd, jsonLdScript } from "@/lib/seo/jsonld";
@@ -32,6 +33,14 @@ export default function WebseriesPage() {
   const facets = seriesFacets();
   const initial = listSeries({ sort: "title", page: 1, limit: PAGE_SIZE });
   const slides = spotlightSlides(SPOTLIGHT_TITLES);
+
+  // Discovery walls — the same trio every StreamPlay page carries, placed
+  // after the discovery browser. Computed from verified catalog fields
+  // (release year / episode counts) via the registry; SSR-crawlable links.
+  const currentYear = new Date().getFullYear();
+  const newReleases = newReleaseEntries(reg.series, 24);
+  const thisYear = yearEntries(reg.series, currentYear, 24);
+  const trending = trendingSeriesEntries(reg.series, 24);
 
   // JSON-LD ItemList carries ONLY real series that have a real public detail
   // route in the registry (name + canonical URL). Anything else is omitted —
@@ -69,6 +78,31 @@ export default function WebseriesPage() {
       <div className="mx-auto max-w-[1360px] px-4 pb-20 pt-6 md:px-[clamp(16px,4vw,52px)] md:pt-8">
         <WebseriesHero title={entry.h1} subtitle={HERO_SUBTITLE} slides={slides} />
         <WebseriesDiscovery facets={facets} initialItems={initial.items} initialTotal={initial.total} />
+      </div>
+
+      {/* Discovery trio — same sections every StreamPlay page carries */}
+      <div className="space-y-10 pb-20">
+        <CatalogSection
+          heading="New Releases"
+          blurb="The newest release years in the catalogue — fresh shows first."
+          entries={newReleases}
+          linkHref="/#/series?sort=year"
+          linkLabel="Open in app"
+        />
+        <CatalogSection
+          heading={`${currentYear} Releases`}
+          blurb={`Every show the catalogue lists with a ${currentYear} release year.`}
+          entries={thisYear}
+          linkHref="/#/series"
+          linkLabel="Open in app"
+        />
+        <CatalogSection
+          heading="Trending Now"
+          blurb="The biggest libraries on the network — the shows with the most episodes right now."
+          entries={trending}
+          linkHref="/#/series"
+          linkLabel="Open in app"
+        />
       </div>
     </PublicShell>
   );

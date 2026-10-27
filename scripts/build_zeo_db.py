@@ -17,9 +17,13 @@ Design notes:
 """
 import re, sqlite3, json, hashlib, collections, sys, os, time
 
-SRC = '/home/z/my-project/data/zeo/playlist_plus.m3u'
-DB_PATH = '/home/z/my-project/data/zeo/zeo.db'
-META_PATH = '/home/z/my-project/data/zeo/zeo-meta.json'
+# Repo root derived from this script's location — the builder runs unchanged
+# in the sandbox AND in GitHub Actions (scripts/sync_catalog.sh daily sync).
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ZEO_DIR = os.path.join(ROOT, 'data', 'zeo')
+SRC = os.environ.get('ZEO_SRC', os.path.join(ZEO_DIR, 'playlist_plus.m3u'))
+DB_PATH = os.environ.get('ZEO_DB', os.path.join(ZEO_DIR, 'zeo.db'))
+META_PATH = os.environ.get('ZEO_META', os.path.join(ZEO_DIR, 'zeo-meta.json'))
 
 NSFW_RE = re.compile(r'(^xxx[\s\-:_]|[\s\-:_]xxx[\s\-:_(]|porn|adult|18\+|brazzers|nude|erotic|hustler|playboy|venus\b|penthouse)', re.I)
 
