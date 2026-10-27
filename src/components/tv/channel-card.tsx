@@ -15,9 +15,12 @@ interface ChannelCardProps {
   countryName?: string
   className?: string
   eager?: boolean
+  /** "tile" = 16:9 landscape card (default); "poster" = 2:3 card matching the
+   *  VOD PosterCard footprint so home rails look uniform. */
+  variant?: "tile" | "poster"
 }
 
-function ChannelCardInner({ channel, countryName, className }: ChannelCardProps) {
+function ChannelCardInner({ channel, countryName, className, variant = "tile" }: ChannelCardProps) {
   const favs = useStreamPlay((s) => s.favs)
   const toggleFav = useStreamPlay((s) => s.toggleFav)
   const isFav = favs.includes(channel.id)
@@ -46,11 +49,17 @@ function ChannelCardInner({ channel, countryName, className }: ChannelCardProps)
         "group relative cursor-pointer overflow-hidden rounded-xl border border-white/8 bg-card",
         "transition-all duration-300 ease-out hover:-translate-y-1 hover:border-rose-400/40",
         "hover:shadow-[0_18px_50px_-12px_oklch(0.55_0.25_305/0.45)] focus-visible:outline-2 focus-visible:outline-ring",
+        variant === "poster" && "flex aspect-[2/3] w-full flex-col",
         className
       )}
     >
-      {/* 16:9 tile */}
-      <div className="relative aspect-video w-full overflow-hidden bg-[oklch(0.13_0.01_300)]">
+      {/* logo zone — 16:9 tile in "tile" variant; flexible top block in "poster" */}
+      <div
+        className={cn(
+          "relative w-full overflow-hidden bg-[oklch(0.13_0.01_300)]",
+          variant === "tile" ? "aspect-video" : "min-h-0 flex-1"
+        )}
+      >
         {/* ambient glow */}
         <div className="absolute inset-0 bg-[radial-gradient(80%_80%_at_50%_20%,oklch(1_0_0/0.05),transparent_70%)]" />
 
@@ -58,7 +67,10 @@ function ChannelCardInner({ channel, countryName, className }: ChannelCardProps)
           logo={channel.logo}
           name={channel.name}
           className="absolute inset-0 p-4 transition-transform duration-500 group-hover:scale-105"
-          imgClassName="scale-[0.72] group-hover:scale-[0.8]"
+          imgClassName={cn(
+            "scale-[0.72] group-hover:scale-[0.8]",
+            variant === "poster" && "max-h-[70%] max-w-[70%]"
+          )}
         />
 
         {/* hover veil + play */}
@@ -113,7 +125,12 @@ function ChannelCardInner({ channel, countryName, className }: ChannelCardProps)
       </div>
 
       {/* footer */}
-      <div className="flex items-center gap-2 px-3 py-2.5">
+      <div
+        className={cn(
+          "flex items-center gap-2 px-3 py-2.5",
+          variant === "poster" && "flex-none border-t border-white/8 bg-card"
+        )
+      }>
         <span className="text-base leading-none">{flagFromCode(channel.country)}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground/95">{channel.name}</p>

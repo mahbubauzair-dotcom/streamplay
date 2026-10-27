@@ -188,14 +188,14 @@ export function DirectoryCard() {
       <button
         onClick={() => navigate("#/browse")}
         aria-label="Open the live channel directory"
-        className="group relative block aspect-[1.63] w-full overflow-hidden rounded-lg border border-white/20 bg-[#090b10] text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring hover:border-white/40"
+        className="group relative block aspect-[2/3] w-full overflow-hidden rounded-lg border border-white/20 bg-[#090b10] text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring hover:border-white/40"
       >
         <img
           src="/brand/icon-512.png"
           alt=""
           loading="lazy"
           decoding="async"
-          className="absolute inset-0 h-full w-full object-contain p-8 transition-transform duration-300 group-hover:scale-[1.06]"
+          className="absolute inset-0 h-full w-full object-contain p-10 transition-transform duration-300 group-hover:scale-[1.06]"
         />
         <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#090b11f5] via-transparent to-transparent" />
         <span className="absolute inset-x-2.5 bottom-3 text-center text-xs font-bold text-white">

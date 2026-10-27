@@ -2,16 +2,15 @@
 
 /**
  * StreamPlay homepage — approved 2026 redesign + owner additions (2026-10-12).
- * Spotlight hero (seven verified slides) + sections wired to REAL data:
+ * Spotlight hero + catalogue stat strip + sections wired to REAL data:
  *   1. Continue Watching — real playback progress (localStorage) with resume,
  *      falling back to recently-watched channels, else an honest empty state
- *   2. Trending Now — highest-ranked live channels (catalogue score)
- *   3. Live TV — sports/live channels + the full directory card
- *   4. Movies — real Zeo catalogue (deduped), View all → #/movies
- *   5. Animated Movies — real "Animation" category rail, View all → #/movies?cat=Animation
- *   6. Series — real Zeo series, View all → #/series
- *   7. New Releases — newest release years, honestly labeled
- *   8. {currentYear} Releases — titles from the current release year
+ *   2. Live TV — sports/live channels (poster-size cards) + the full directory card
+ *   3. Movies — real Zeo catalogue (deduped), View all → #/movies
+ *   4. Animated Movies — real "Animation" category rail, View all → #/movies?cat=Animation
+ *   5. Series — real Zeo series, View all → #/series
+ *   6. New Releases — newest release years, honestly labeled
+ *   7. {currentYear} Releases — titles from the current release year
  */
 import { useEffect, useState } from "react"
 import { SpotlightHero } from "@/components/home/hero"
@@ -38,7 +37,6 @@ export function ViewHome() {
           Discover Movies, Series &amp; Live TV
         </h1>
         <ContinueWatchingRow />
-        <TrendingRow />
         <LiveTvRow />
         <MoviesRow />
         <AnimationRow />
@@ -115,30 +113,7 @@ function ContinueWatchingRow() {
   )
 }
 
-// ---------- 2. Trending Now ----------
-
-function TrendingRow() {
-  const { countryNames } = useCatalogLookups()
-  const trending = useRail({ limit: RAIL_SIZE })
-
-  return (
-    <HomeRow
-      title="Trending Now"
-      subtitle="Highest-ranked channels across the network right now."
-      onViewAll={() => navigate("#/browse")}
-    >
-      {!trending ? (
-        <RailSkeleton label="Trending Now" />
-      ) : (
-        trending.map((ch) => (
-          <ChannelCard key={ch.id} channel={ch} countryName={countryNames[ch.country ?? ""]} />
-        ))
-      )}
-    </HomeRow>
-  )
-}
-
-// ---------- 3. Live TV ----------
+// ---------- 2. Live TV ----------
 
 function LiveTvRow() {
   const { countryNames, meta } = useCatalogLookups()
@@ -164,7 +139,12 @@ function LiveTvRow() {
       ) : (
         <>
           {sports.map((ch) => (
-            <ChannelCard key={ch.id} channel={ch} countryName={countryNames[ch.country ?? ""]} />
+            <ChannelCard
+              key={ch.id}
+              channel={ch}
+              variant="poster"
+              countryName={countryNames[ch.country ?? ""]}
+            />
           ))}
           <DirectoryCard />
         </>
