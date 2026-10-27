@@ -15,6 +15,7 @@
  */
 import { useEffect, useState } from "react"
 import { SpotlightHero } from "@/components/home/hero"
+import { CatalogStatsStrip } from "@/components/home/stats-strip"
 import { HomeRow, ResumeCard, DirectoryCard, ContinueEmptyState } from "@/components/home/row"
 import { ChannelCard } from "@/components/tv/channel-card"
 import { PosterCard } from "@/components/tv/vod-card"
@@ -30,6 +31,8 @@ export function ViewHome() {
     <div className="pb-4">
       <SpotlightHero />
       <div className="mx-auto max-w-[1360px] px-5 pt-8 md:px-12 max-[760px]:px-4">
+        {/* catalogue-scale strip (real counts from the daily-synced dataset) */}
+        <CatalogStatsStrip />
         {/* single, visible page H1 (SEO + a11y): describes the whole homepage */}
         <h1 className="mb-[26px] text-[26px] font-bold leading-[1.2] tracking-[-0.7px] max-[760px]:text-[21px] max-[760px]:mb-5">
           Discover Movies, Series &amp; Live TV
@@ -141,6 +144,9 @@ function LiveTvRow() {
   const { countryNames, meta } = useCatalogLookups()
   const sports = useRail({ category: "sports", limit: RAIL_SIZE - 1 })
   const healthy = meta?.stats?.healthy
+  const channelTotal = meta?.stats?.channels
+    ? `${meta.stats.channels.toLocaleString()}+`
+    : "26,000+"
 
   return (
     <HomeRow
@@ -148,8 +154,8 @@ function LiveTvRow() {
       title="Live TV"
       subtitle={
         healthy
-          ? `Explore sports and live television — ${healthy.toLocaleString()} channels recently confirmed working, ranked first in the full 10,000+ directory.`
-          : "Explore sports and live television — 10,000+ channels in the full directory."
+          ? `Explore sports and live television — ${healthy.toLocaleString()} channels recently confirmed working, ranked first in the full ${channelTotal} directory.`
+          : `Explore sports and live television — ${channelTotal} channels in the full directory.`
       }
       onViewAll={() => navigate("#/browse")}
     >
