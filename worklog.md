@@ -716,3 +716,18 @@ Work Log:
 
 Stage Summary:
 - Task 35 (video findings + header unification + Xtream sidebars) is DEPLOYED and VERIFIED in production. 30-day header complaint resolved. Remaining: revoke old leaked PATs (ghp_Mtlj), keep current PAT private.
+
+---
+Task ID: 37
+Agent: main (Z.ai)
+Task: Homepage catalogue-scale stat cards (owner reference: 14k Channels / 153k Movies / 14k World Series / 390k Series Episodes)
+
+Work Log:
+- Discovery: production zeo dataset holds FULL library, far larger than the gated public pool — /api/zeo/meta: movies 143,293, series 8,866, episodes 355,544 (episodes summed independently via paginated /api/catalog/series: 252,819 within the public subset; DB-wide 355,544); channels 26,319 from catalog meta stats
+- New src/components/home/stats-strip.tsx (CatalogStatsStrip): 4 cards in reference layout, k-format (26k / 143k / 8.9k / 356k), dark-theme adaptation (gradient edge #FF4D6D→#C20442, border-white/15, tabular-nums), em-dash fallback on fetch failure — no invented numbers
+- Wired into ViewHome above the H1; Live TV row subtitle now uses real meta.stats.channels ("26,319+") instead of stale hardcoded "10,000+"
+- /api/zeo/meta: added Cache-Control s-maxage=3600, stale-while-revalidate=86400
+- Verified: 225/225 tests, tsc src clean (0 errors), next build OK, local smoke (4 cards render), deployed via PAT, prod markers live, health check 25/25
+
+Stage Summary:
+- Commit 931172f deployed. Homepage now shows real catalogue scale (26k Channels / 143k Movies / 8.9k World Series / 356k Episodes) matching the owner's reference magnitude without fabricated data.
