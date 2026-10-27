@@ -28,6 +28,7 @@ import { parsePath, pathForRoute, matchAppPath } from "../src/lib/routes"
 import {
   buildRegistry,
   findChannelEntry,
+  findDramaEntry,
   findMovieEntry,
   getCategoryMembers,
   getChannelRecord,
@@ -253,7 +254,7 @@ describe("SEO registry (single source of truth)", () => {
 
   test("landings: exactly the approved public set, in order", () => {
     expect(reg.landings.map((l) => l.url)).toEqual([
-      "/", "/movies/", "/webseries/", "/live-tv/", "/browse/",
+      "/", "/movies/", "/webseries/", "/live-tv/", "/browse/", "/drama/",
     ])
   })
 
@@ -336,6 +337,78 @@ describe("SEO registry (single source of truth)", () => {
 })
 
 // ---------------------------------------------------------------------------
+// 4b. Drama registry — Indian/Pakistani daily dramas section
+// ---------------------------------------------------------------------------
+
+describe("SEO registry — drama section", () => {
+  const reg = buildRegistry()
+  const tiers = [
+    reg.dramaTiers.dailySoaps,
+    reg.dramaTiers.hindiShows,
+    reg.dramaTiers.pakistani,
+    reg.dramaTiers.indianSeries,
+  ]
+
+  test("drama tiers are populated (catalog has Indian/Pakistani dramas)", () => {
+    expect(reg.dramaTiers.dailySoaps.length).toBeGreaterThan(0)
+    expect(reg.dramaTiers.pakistani.length).toBeGreaterThan(0)
+    expect(reg.counts.dramasEligible).toBeGreaterThan(0)
+  })
+
+  test("tiers are disjoint — no title appears in two tiers", () => {
+    const seen = new Set<string>()
+    for (const tier of tiers) {
+      for (const e of tier) {
+        const k = e.title.replace(/\s+/g, " ").trim().toLowerCase()
+        expect(seen.has(k)).toBe(false)
+        seen.add(k)
+      }
+    }
+  })
+
+  test("each tier is sorted by episode count descending (daily-drama priority)", () => {
+    for (const tier of tiers) {
+      for (let i = 1; i < tier.length; i++) {
+        const prev = tier[i - 1].eps ?? 0
+        const cur = tier[i].eps ?? 0
+        expect(prev).toBeGreaterThanOrEqual(cur)
+      }
+    }
+  })
+
+  test("drama-exclusive entries use /drama/ URLs; shared ones reuse /webseries/ canonicals", () => {
+    const seriesIds = new Set(reg.series.map((e) => e.seriesId))
+    for (const e of reg.dramas) {
+      expect(e.url.startsWith("/drama/")).toBe(true)
+      // never duplicates a published webseries canonical
+      expect(seriesIds.has(e.seriesId)).toBe(false)
+      expect(findDramaEntry(e.slug!)).toBe(e)
+    }
+    // entries inside tiers but not in reg.dramas must be webseries canonicals
+    for (const tier of tiers) {
+      for (const e of tier) {
+        if (!reg.dramas.includes(e)) {
+          expect(e.url.startsWith("/webseries/")).toBe(true)
+        }
+      }
+    }
+  })
+
+  test("drama entries carry verified episode data and posters", () => {
+    for (const e of reg.dramas) {
+      expect(e.eps).toBeGreaterThan(0)
+      expect(e.ogImage).not.toBeNull()
+    }
+  })
+
+  test("star daily soaps are present (Yeh Rishta Kya Kehlata Hai)", () => {
+    const all = tiers.flat()
+    expect(all.some((e) => e.h1.startsWith("Yeh Rishta Kya Kehlata Hai"))).toBe(true)
+    expect(all.some((e) => e.h1.startsWith("Kumkum Bhagya"))).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 5. Metadata audit — uniqueness & template hygiene across all public URLs
 // ---------------------------------------------------------------------------
 
@@ -373,9 +446,9 @@ describe("metadata duplicate audit", () => {
 describe("sitemap.xml", () => {
   const entries = sitemap()
 
-  test("contains the five canonical landings", () => {
+  test("contains the six canonical landings", () => {
     const urls = entries.map((e) => e.url)
-    for (const path of ["/", "/movies/", "/webseries/", "/live-tv/", "/browse/"]) {
+    for (const path of ["/", "/movies/", "/webseries/", "/live-tv/", "/browse/", "/drama/"]) {
       expect(urls).toContain(`${siteUrl()}${path}`)
     }
   })

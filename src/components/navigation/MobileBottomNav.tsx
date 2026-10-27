@@ -15,7 +15,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Radio, Clapperboard, Tv, LayoutGrid } from "lucide-react";
+import { House, Radio, Clapperboard, Tv, Drama, LayoutGrid } from "lucide-react";
 import { matchAppPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +24,7 @@ const LINKS = [
   { href: "/live-tv/", label: "Live TV", icon: Radio, match: (p: string) => p.startsWith("/live-tv") },
   { href: "/movies/", label: "Movies", icon: Clapperboard, match: (p: string) => p.startsWith("/movies") },
   { href: "/webseries/", label: "Series", icon: Tv, match: (p: string) => p.startsWith("/webseries") },
+  { href: "/drama/", label: "Drama", icon: Drama, match: (p: string) => p.startsWith("/drama") },
   { href: "/browse/", label: "Browse", icon: LayoutGrid, match: (p: string) => p.startsWith("/browse") },
 ] as const;
 

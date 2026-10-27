@@ -93,11 +93,32 @@ export interface RegistryEntry {
   categoryKey?: string;
 }
 
+/**
+ * Drama section data — tiered so Indian/Pakistani daily dramas lead the page.
+ * Tiers are disjoint (a series appears in exactly one, first match wins):
+ * 1. dailySoaps  — playlist group "IN - Indian Daily Soap" (the core ask)
+ * 2. hindiShows  — playlist group "IN - Hindi TV Show" (long-running soaps)
+ * 3. pakistani   — playlist groups "PK - *" (Pakistani / HUM TV / ARY)
+ * 4. indianSeries — remaining "IN - *" groups (web/TV dramas, dubbed/anime excluded)
+ * Entries either reuse the series registry entry (/webseries/ canonical, when
+ * the record already qualifies there) or a drama-exclusive entry with its own
+ * /drama/{slug}/ canonical (records excluded from `series` — mostly yearless
+ * daily soaps). Only the exclusive ones are published to `all`/sitemap.
+ */
+export interface DramaTiers {
+  dailySoaps: RegistryEntry[];
+  hindiShows: RegistryEntry[];
+  pakistani: RegistryEntry[];
+  indianSeries: RegistryEntry[];
+}
+
 export interface SeoRegistry {
   builtAt: string;
   landings: RegistryEntry[];
   movies: RegistryEntry[];
   series: RegistryEntry[];
+  dramas: RegistryEntry[];
+  dramaTiers: DramaTiers;
   channels: RegistryEntry[];
   categories: RegistryEntry[];
   all: RegistryEntry[];
@@ -106,6 +127,7 @@ export interface SeoRegistry {
     moviesEligible: number;
     seriesTotal: number;
     seriesEligible: number;
+    dramasEligible: number;
     channelsTotal: number;
     channelsEligible: number;
     categoriesEligible: number;
@@ -362,6 +384,25 @@ function channelEntry(c: ChannelRec): RegistryEntry {
   };
 }
 
+/** Drama-exclusive series entry — own canonical under /drama/ (see DramaTiers). */
+function dramaEntry(s: SeriesRec): RegistryEntry {
+  const slug = `${slugify(s.name)}-${s.id}`;
+  const meta = seriesMeta(s);
+  return {
+    kind: "series",
+    slug,
+    url: `/drama/${slug}/`,
+    canonical: absoluteUrl(`/drama/${slug}/`),
+    ...meta,
+    ogImage: proxiedImage(s.logo || null),
+    indexable: true,
+    sourceFields: ["name", "year", "langs", "eps", "seasons", "logo"],
+    warnings: [SYNOPSIS_WARNING],
+    seriesId: s.id,
+    eps: s.eps,
+  };
+}
+
 function categoryEntry(key: string, count: number): RegistryEntry {
   const slug = slugify(key);
   const meta = categoryMeta(key, count);
@@ -540,16 +581,106 @@ export function buildRegistry(): SeoRegistry {
       warnings: [],
       focusKeyword: "browse movies, series and live TV",
     },
+    {
+      kind: "landing",
+      slug: null,
+      url: "/drama/",
+      canonical: absoluteUrl("/drama/"),
+      // Titled around the section's actual content: Indian/Pakistani daily
+      // dramas lead the page (tier order), backed by verified catalog fields.
+      // APPENDED LAST so existing positional ENTRY_INDEX constants (1–4)
+      // keep pointing at the same landings.
+      title: "Indian & Pakistani Daily Dramas | StreamPlay",
+      description:
+        "Explore Indian daily soaps, Hindi TV shows and Pakistani drama serials on StreamPlay. Browse episode libraries, discover new stories and check viewing availability in the catalogue.",
+      h1: "Indian & Pakistani Dramas",
+      ogImage: absoluteUrl("/brand/og.jpg"),
+      indexable: true,
+      sourceFields: ["approved-copy", "series-catalog"],
+      warnings: [],
+      focusKeyword: "indian and pakistani dramas",
+    },
   ];
+
+  // Drama section — Indian & Pakistani daily dramas, tiered. Same gates as
+  // `series` except the year gate (most daily soaps carry no year in the
+  // catalog and would otherwise never be publishable). Hindi-dubbed and
+  // anime groups are excluded so the section stays drama-focused.
+  const dramaRows = db
+    .prepare(
+      `SELECT id, name, year, langs, eps, logo, groups FROM series
+       WHERE logo != '' AND eps > 0
+         AND LENGTH(TRIM(name)) >= ?
+         AND (year IS NULL OR year BETWEEN 1900 AND ?)
+         AND (
+           groups LIKE '%Indian Daily Soap%'
+           OR groups LIKE '%Hindi TV Show%'
+           OR groups LIKE 'PK -%'
+           OR (groups LIKE 'IN -%' AND groups NOT LIKE '%Dubbed%' AND groups NOT LIKE '%Anime%')
+         )`
+    )
+    .all(SERIES_NAME_MIN, maxYear) as Array<SeriesRec & { groups: string | null }>;
+
+  const seriesIdToEntry = new Map<number, RegistryEntry>();
+  for (const e of series) if (e.seriesId != null) seriesIdToEntry.set(e.seriesId, e);
+
+  // Global title uniqueness (metadata audit invariant) is enforced DURING tier
+  // assignment: a drama record whose title is already public (or collides with
+  // another drama record) is excluded entirely.
+  const usedTitles = new Set(
+    [...landings, ...movies, ...series].map((e) => titleKey(e.title))
+  );
+
+  const dramaTiers: DramaTiers = {
+    dailySoaps: [],
+    hindiShows: [],
+    pakistani: [],
+    indianSeries: [],
+  };
+  const dramaSeen = new Set<number>();
+  const dramaNew: RegistryEntry[] = []; // entries NOT already in `series`
+  const dramaRowsSorted = [...dramaRows].sort(
+    (a, b) => b.eps - a.eps || a.name.localeCompare(b.name)
+  );
+  for (const r of dramaRowsSorted) {
+    const g = r.groups ?? "";
+    const tier = g.includes("Indian Daily Soap")
+      ? dramaTiers.dailySoaps
+      : g.includes("Hindi TV Show")
+        ? dramaTiers.hindiShows
+        : g.includes("PK -")
+          ? dramaTiers.pakistani
+          : g.includes("IN -")
+            ? dramaTiers.indianSeries
+            : null; // matched only via leftover conditions — not a drama tier
+    if (!tier) continue;
+    if (dramaSeen.has(r.id)) continue;
+    const existing = seriesIdToEntry.get(r.id);
+    if (existing) {
+      dramaSeen.add(r.id);
+      tier.push(existing);
+    } else {
+      const entry = dramaEntry({ ...r, seasons: Math.max(1, seasonCounts.get(r.id) ?? 1) });
+      const k = titleKey(entry.title);
+      if (usedTitles.has(k)) continue; // title collision — excluded from the public set
+      usedTitles.add(k);
+      dramaSeen.add(r.id);
+      tier.push(entry);
+      dramaNew.push(entry);
+    }
+  }
+  const dramas = dramaNew;
 
   const reg: SeoRegistry = {
     builtAt: new Date().toISOString(),
     landings,
     movies,
     series,
+    dramas,
+    dramaTiers,
     channels,
     categories,
-    all: [...landings, ...categories, ...movies, ...series, ...channels],
+    all: [...landings, ...categories, ...movies, ...series, ...dramas, ...channels],
     counts: {
       moviesTotalGroups: (
         db.prepare(`SELECT COUNT(*) AS c FROM (SELECT 1 FROM movies GROUP BY sort, year)`).get() as { c: number }
@@ -559,6 +690,7 @@ export function buildRegistry(): SeoRegistry {
         db.prepare(`SELECT COUNT(*) AS c FROM series`).get() as { c: number }
       ).c,
       seriesEligible: series.length,
+      dramasEligible: dramaSeen.size,
       channelsTotal: channelsAll.length,
       channelsEligible: channels.length,
       categoriesEligible: categories.length,
@@ -597,6 +729,7 @@ function findBySlug(list: RegistryEntry[], slug: string): RegistryEntry | null {
 
 export const findMovieEntry = (slug: string) => findBySlug(buildRegistry().movies, slug);
 export const findSeriesEntry = (slug: string) => findBySlug(buildRegistry().series, slug);
+export const findDramaEntry = (slug: string) => findBySlug(buildRegistry().dramas, slug);
 export const findChannelEntry = (slug: string) => findBySlug(buildRegistry().channels, slug);
 export const findCategoryEntry = (slug: string) => findBySlug(buildRegistry().categories, slug);
 

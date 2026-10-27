@@ -9,7 +9,7 @@
  * #/browse, #/movies, #/series, #/favorites) all keep working.
  */
 import { useEffect, useState } from "react"
-import { Bell, CircleUserRound, Clapperboard, Heart, House, ListVideo, LogIn, LogOut, Menu, MonitorPlay, MonitorSmartphone, Radio, Search, Shuffle, X } from "lucide-react"
+import { Bell, CircleUserRound, Clapperboard, Drama, Heart, House, ListVideo, LogIn, LogOut, Menu, MonitorPlay, MonitorSmartphone, Radio, Search, Shuffle, X } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { navigate, useHashRoute } from "@/lib/router"
@@ -92,6 +92,9 @@ export function Navbar() {
       </a>
       <a href="/webseries/" onClick={() => setMenuOpen(false)} className={linkCls(activeName === "series")} aria-current={activeName === "series" ? "page" : undefined}>
         Webseries {underline(activeName === "series")}
+      </a>
+      <a href="/drama/" onClick={() => setMenuOpen(false)} className={linkCls(false)}>
+        Drama
       </a>
       <button onClick={() => { setMenuOpen(false); navigate("#/favorites") }} className={linkCls(activeName === "mylist")} aria-current={activeName === "mylist" ? "page" : undefined}>
         My List {favCount > 0 && <span className="ml-1 rounded-full bg-[#ee0a3b1f] px-1.5 py-px font-mono text-[10px] text-[#ff567a]">{favCount}</span>}
@@ -219,6 +222,7 @@ export function Navbar() {
           <MobileLink icon={Radio} label="Live TV" href="/live-tv/" />
           <MobileLink icon={Clapperboard} label="Movies" active={activeName === "cinema"} href="/movies/" />
           <MobileLink icon={MonitorPlay} label="Webseries" active={activeName === "series"} href="/webseries/" />
+          <MobileLink icon={Drama} label="Drama" href="/drama/" />
           <MobileLink icon={Heart} label="My List" badge={favCount > 0 ? favCount : undefined} active={activeName === "mylist"} onClick={() => { setMenuOpen(false); navigate("#/favorites") }} />
           <MobileLink icon={MonitorSmartphone} label="Devices" onClick={() => { setMenuOpen(false); openInfo("devices") }} />
           {user ? (

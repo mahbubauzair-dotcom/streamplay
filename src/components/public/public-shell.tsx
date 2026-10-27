@@ -17,6 +17,7 @@ const FOOTER_NAV = [
   { href: "/live-tv/", label: "Live TV" },
   { href: "/movies/", label: "Movies" },
   { href: "/webseries/", label: "Webseries" },
+  { href: "/drama/", label: "Drama" },
   { href: "/#/favorites", label: "My List" },
 ] as const;
 

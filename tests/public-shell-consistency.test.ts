@@ -23,7 +23,7 @@ const ROOT = path.join(import.meta.dir, "..")
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
 
 /** Labels in the in-app navbar (components/tv/navbar.tsx), in order. */
-const APP_NAV_LABELS = ["Home", "Watch", "Live TV", "Movies", "Webseries", "My List"]
+const APP_NAV_LABELS = ["Home", "Watch", "Live TV", "Movies", "Webseries", "Drama", "My List"]
 
 describe("public header nav mirrors the app navbar", () => {
   const nav = read("src/components/public/public-nav.tsx")
@@ -39,6 +39,7 @@ describe("public header nav mirrors the app navbar", () => {
     expect(nav).toContain('{ href: "/live-tv/", label: "Live TV"')
     expect(nav).toContain('{ href: "/movies/", label: "Movies"')
     expect(nav).toContain('{ href: "/webseries/", label: "Webseries"')
+    expect(nav).toContain('{ href: "/drama/", label: "Drama"')
     expect(nav).toContain('{ href: "/#/favorites", label: "My List"')
   })
 
@@ -91,6 +92,7 @@ describe("public detail pages have the back arrow", () => {
     { file: "src/app/webseries/[slug]/page.tsx", backTo: 'href="/webseries/"' },
     { file: "src/app/movies/[slug]/page.tsx", backTo: 'href="/movies/"' },
     { file: "src/app/live-tv/[slug]/page.tsx", backTo: 'href="/live-tv/"' },
+    { file: "src/app/drama/[slug]/page.tsx", backTo: 'href="/drama/"' },
   ]
 
   for (const { file, backTo } of cases) {

@@ -14,7 +14,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Heart, House, LayoutGrid, Menu, MonitorPlay, Radio, X } from "lucide-react"
+import { Drama, Heart, House, LayoutGrid, Menu, MonitorPlay, Radio, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export const PUBLIC_NAV = [
@@ -23,6 +23,7 @@ export const PUBLIC_NAV = [
   { href: "/live-tv/", label: "Live TV", match: (p: string) => p.startsWith("/live-tv") },
   { href: "/movies/", label: "Movies", match: (p: string) => p.startsWith("/movies") },
   { href: "/webseries/", label: "Webseries", match: (p: string) => p.startsWith("/webseries") },
+  { href: "/drama/", label: "Drama", match: (p: string) => p.startsWith("/drama") },
   { href: "/#/favorites", label: "My List", match: () => false },
 ] as const
 
@@ -107,6 +108,7 @@ export function PublicNav() {
               : n.label === "Live TV" ? Radio
               : n.label === "Movies" ? MonitorPlay
               : n.label === "Webseries" ? MonitorPlay
+              : n.label === "Drama" ? Drama
               : Heart
             return (
               <Link
