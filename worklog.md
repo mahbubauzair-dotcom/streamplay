@@ -761,3 +761,20 @@ Work Log:
 
 Stage Summary:
 - Commit 696cc49 deployed. Posters now load on /movies, /webseries and everywhere else when the owner views the site through chat preview domains; clone hotlink protection preserved.
+
+---
+Task ID: 40
+Agent: main (Z.ai)
+Task: "You told me before 143K movies then why /movies page showing 1459? webseries 5500??? make every page/section/player 100% functional"
+
+Work Log:
+- Root cause of 1,459: public pool carried SEO-registry gates — poster-present + quality-label-present + sane year. Quantified per-gate: 143,077 rows -> 89,897 dedupe groups -> 68,546 sane -> 1,474 with quality label -> 1,458 with logo. The quality gate alone killed 98% of the library.
+- Movies pool: kept dedupe(one per sort,year) + name>=2; dropped logo/quality/sane-year gates -> 89,864 unique titles local (90,021 prod). Dropped the gate-only best_quality window for speed. Years facet guards 1900..MAX_PLAUSIBLE_YEAR. 143k rows = same titles in multiple qualities/sources; dedupe keeps UX sane, extra rows stay reachable in-app.
+- Series pool: kept eps>0 (every listed card playable) + name>=3; dropped poster + year gates -> 8,913 local (8,857 prod). Missing artwork renders gradient title fallback (owner: "if TMDB poster not working, don't use").
+- Links: detailUrl still registry-only; all other cards open app player via appUrl (/#/movie/<id>). SEO registry/sitemap untouched (9,497 URLs stable).
+- Home stat strip re-sourced to the EXACT pool endpoints (/api/catalog/movies|series totals) so cards can never disagree with pages; episodes stay DB-wide.
+- Playback verified end-to-end on production: /api/zeo/vod?kind=movie&id=785430 -> 200 video/mp4 real bytes. m3u8/MP4 relay chain unchanged (stream-proxy/vod gates now preview-domain tolerant from Task 39). 230/230 tests, tsc clean.
+- Perf: cold pool COUNT ~1.6s (window over 143k rows), warm ~0.4s; API s-maxage=60+SWR, /movies ISR 3600 — absorbed at edge. Composite index test showed no gain (CASE-based window ordering) — skipped.
+
+Stage Summary:
+- Commit 299e75d deployed. /movies 1,459 -> 90,021; /webseries 5,599 -> 8,857; page headers, sidebars, and home stat cards all agree; playback chain verified live. Owner's count-consistency complaint resolved at library scale.
