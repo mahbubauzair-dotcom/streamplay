@@ -635,3 +635,36 @@ Work Log:
 
 Stage Summary:
 - Bootstrap 5.3 admin dashboard + Supabase admin_roles auth LIVE ON PRODUCTION (stream.playbeatdigital.store); ADMIN_TOKEN auth removed; owner must create Supabase auth user + insert UUID into admin_roles to sign in; PAT was pasted in chat — owner advised to revoke
+
+---
+Task ID: 32
+Agent: main (Z.ai)
+Task: New public DRAMA section — /drama page with priority on Indian/Pakistani daily dramas
+
+Work Log:
+- Explored zeo.db: real daily-soap content confirmed (Yeh Rishta Kya Kehlata Hai 1,188 eps, Kumkum Bhagya 310, Kundali Bhagya 303, Anupamaa 1,159); IN=1,277 series, PK=362
+- Key discovery: registry series query requires year IS NOT NULL -> most daily soaps (year NULL) were unpublishable; drama section gets its own query WITHOUT the year gate
+- registry.ts: DramaTiers {dailySoaps, hindiShows, pakistani, indianSeries} classified from playlist groups; dubbed/anime excluded; sorted eps DESC; drama-exclusive entries get own /drama/{slug}/ canonical; /drama/ landing appended LAST (index 5) so ENTRY_INDEX 1-4 unchanged
+- Pages: /drama (4 tiered grids x48, JSON-LD breadcrumbs) + /drama/[slug] (real season/episode lists, tvSeriesLd, related dramas); nav on 4 surfaces (PUBLIC_NAV Drama icon, FOOTER_NAV, MobileBottomNav, SPA navbar)
+- Tests: landings pin + chrome-consistency + new drama describe block
+- NOTE (Task 33): the sandbox local line had diverged from GitHub main (missing the Bootstrap admin dashboard); the DRAMA commit was re-applied onto canonical origin/main via cherry-pick (108db24) during Task 33
+
+Stage Summary:
+- DRAMA section rebased onto production line and shipping with Task 33
+
+---
+Task ID: 33
+Agent: main (Z.ai)
+Task: Sections on every page (New Releases / 2026 Releases / Trending Now) + daily IPTV auto-sync + push with new owner PAT
+
+Work Log:
+- CRITICAL git finding: sandbox local main had DIVERGED from GitHub main (local lacked src/app/admin/* Bootstrap dashboard, robots.ts, several admin API routes — an older platform snapshot). Origin/main is canonical. Rebuilt history: release/task33 branch from c2464b1, cherry-picked DRAMA (108db24) + sections/sync (5096473), resolved conflicts (zeo.ts already had year support via movieWhere; premium movies/webseries pages rebuilt with trio integrated after discovery browser; tsbuildinfo stays untracked)
+- Sections: registry helpers (entryYear from h1, newReleaseEntries, yearEntries, trendingMovieEntries=freshest ids, trendingSeriesEntries=eps desc); shared CatalogSection component; wired into premium /movies + /webseries (trio after discovery browser), /drama (trio after tier walls, uses flattened tier walls — reg.dramas is drama-exclusive only), /browse (compact trio); home SPA gained {year} Releases row (hides when empty) via year= filter on /api/zeo/movies (zeo.ts movieWhere already supported it) + fetchVodMovies
+- Fixed pre-existing drama cardSub bug: parsed year from title (ends "| StreamPlay") — now parses h1
+- Daily IPTV sync: scripts/fetch_playlist.sh (3-retry m3u_plus fetch, size+#EXTM3U validation), scripts/sync_catalog.sh (fetch -> build_zeo_db.py -> sanity floors movies>=100k/series>=6k/eps>=250k vs partial-outage -> gzip -> commit+push -> optional Vercel deploy hook), build_zeo_db.py paths now repo-relative (CI-ready), .github/workflows/daily-sync.yml (daily 21:30 UTC + workflow_dispatch, requires XTREAM_HOST/USER/PASS secrets + optional VERCEL_DEPLOY_HOOK), docs/daily-sync.md setup guide; playlist_plus.m3u gitignored (embeds credentialed URLs)
+- Verified: 215/215 tests pass (canonical line incl. admin tests, +8 catalog-sections), tsc 0 src errors (removed one-off explore scripts), eslint clean, next build SUCCESS, standalone smoke: all 4 pages render trio (movies/webseries/drama/browse), /drama keeps Indian Daily Soaps first, Yeh Rishta leads Trending
+- Pushed c2464b1..5096473+ main->main with owner's new PAT (transient, not stored); Vercel auto-deploy; production health check re-run
+- Owner actions: add XTREAM_HOST/XTREAM_USER/XTREAM_PASS (+optional VERCEL_DEPLOY_HOOK) repo secrets per docs/daily-sync.md; REVOKE both exposed PATs after this session
+
+Stage Summary:
+- Every content page carries New Releases / {currentYear} Releases / Trending Now; daily IPTV auto-sync pipeline wired (needs 3 repo secrets to activate); history rebuilt on canonical line — no production work lost
