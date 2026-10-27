@@ -731,3 +731,18 @@ Work Log:
 
 Stage Summary:
 - Commit 931172f deployed. Homepage now shows real catalogue scale (26k Channels / 143k Movies / 8.9k World Series / 356k Episodes) matching the owner's reference magnitude without fabricated data.
+
+---
+Task ID: 38
+Agent: main (Z.ai)
+Task: Remove homepage Trending Now section; enlarge Live TV cards to match Movies/Series card size
+
+Work Log:
+- Root cause of "small" Live TV cards: rail column width was already equal (176px), but ChannelCard is 16:9 (~99px tall) vs PosterCard 2:3 (~264px tall)
+- ChannelCard: added variant="tile" | "poster" — poster renders aspect-[2/3] flex-col (flex-1 logo zone, capped logo 70%, bordered footer) matching PosterCard footprint
+- ViewHome: removed TrendingRow component + usage; LiveTvRow now renders ChannelCard variant="poster"; header comment renumbered
+- DirectoryCard re-proportioned aspect 1.63:1 → 2:3 (p-8 → p-10) so it aligns in the poster rail
+- Verified: tsc src clean, 225/225 tests, next build OK, local smoke (Trending refs 0, stats strip live), deployed f1fea12, prod verified, health 25/25
+
+Stage Summary:
+- Commit f1fea12 deployed. Homepage: Trending Now removed; Live TV rail now uses uniform poster-size cards consistent with Movies/Series rails.
