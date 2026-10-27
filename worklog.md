@@ -701,3 +701,18 @@ Work Log:
 
 Stage Summary:
 - Committed 780cd0c (local main, on top of fb8caf0; fb8caf0 is docs-only still unpushed). NOT DEPLOYED: owner GitHub PAT ghp_EBCy... returns 401 Bad credentials (revoked/expired), no Vercel token in sandbox. Need fresh GitHub PAT to push (Vercel auto-deploys) — sandbox wiped stored credentials
+
+---
+Task ID: 36
+Agent: main (Z.ai)
+Task: Deploy Task 35 feature with new GitHub PAT + production verification
+
+Work Log:
+- User supplied fresh PAT (mahbubauzair-dotcom), API verify 200 OK
+- Pushed fb8caf0..9e86ad5 (feat 780cd0c header parity + sidebars, docs 9e86ad5) to origin/main
+- Vercel auto-deploy confirmed via markers: /movies has Devices + "2026 New Releases"
+- Full verification: 6 routes all 200 with Devices + Sign in (header parity LIVE); /movies Genres rail (2026 New Releases x9, Classics x6, Genres x4); /webseries Categories/Language/Seasons; /drama All Dramas + Indian Daily Soaps + Pakistani tiers
+- bash scripts/health_check.sh: 25 passed, 0 failed (TLS valid to Jan 2027, sitemap 9497 URLs)
+
+Stage Summary:
+- Task 35 (video findings + header unification + Xtream sidebars) is DEPLOYED and VERIFIED in production. 30-day header complaint resolved. Remaining: revoke old leaked PATs (ghp_Mtlj), keep current PAT private.
