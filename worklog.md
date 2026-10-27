@@ -668,3 +668,19 @@ Work Log:
 
 Stage Summary:
 - Every content page carries New Releases / {currentYear} Releases / Trending Now; daily IPTV auto-sync pipeline wired (needs 3 repo secrets to activate); history rebuilt on canonical line — no production work lost
+
+---
+Task ID: 34
+Agent: main (Z.ai)
+Task: "Done?" — verify Task 32/33 delivery end-to-end, push remainder, production verification
+
+Work Log:
+- Found local main contained 4970077 (TMDB synopses enrichment + media-relay same-origin gate + daily-sync line failover) already pushed; initial compare used stale cached origin/main (fetch fails without creds — transient PAT policy)
+- Push rejection revealed remote had afc607d + 4450ebb = TODAY's automated daily-catalog-sync + tmdb-enrichment bot commits — first automated run SUCCEEDED (workflow_dispatch), proving the pipeline is alive
+- Rebase was a no-op fast-forward (4970077 already ancestor); tests re-verified on merged tree: 225/225
+- Production verification: health check 25/25 (incl. /drama/); trio sections (New Releases / 2026 Releases / Trending Now) confirmed on /movies/ /webseries/ /drama/ /browse/; TMDB synopsis live in /movies/12th-fail-882911/ meta description; anti-hotlink gate live (foreign Origin -> 403, same-origin passes gate)
+- GitHub Actions: daily-catalog-sync workflow state=active, last run success; cron 30 21 * * * (21:30 UTC = 02:30 PKT / 03:00 IST off-peak)
+- Sitemap grew 8,826 -> 9,502 URLs (drama section + fresh synced catalog)
+
+Stage Summary:
+- ALL THREE owner tasks LIVE ON PRODUCTION: /drama (Indian/Pakistani priority), trio sections on every content page, daily IPTV auto-sync (cron active + secrets set + first bot run green). Repo clean @ 4450ebb. Owner reminders: revoke BOTH exposed PATs (ghp_Mtlj…, ghp_EBCy…), /admin login acceptance pending.
