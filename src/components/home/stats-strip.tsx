@@ -5,16 +5,22 @@ import { useEffect, useState } from "react"
 /**
  * Homepage catalogue-scale strip — four stat cards (Channels / Movies /
  * World Series / Series Episodes) in the owner-approved reference layout:
- * big bold numbers with muted labels, k-formatted (26k, 143k, 8.9k, 356k).
- * Every number is REAL: channels come from the live-TV catalogue meta
- * (stats.channels), movies/series/episodes from the zeo dataset counts
- * (/api/zeo/meta — same source the daily sync rebuilds). No invented data:
- * if an endpoint is unavailable the affected card renders an em dash.
+ * big bold numbers with muted labels, k-formatted (26k, 90k, 8.9k, 356k).
+ * Every number comes from the SAME endpoints the discovery pages browse, so
+ * the cards can never disagree with /movies, /webseries or /live-tv:
+ *   - channels: /api/catalog/meta (stats.channels — the live-TV directory)
+ *   - movies:   /api/catalog/movies total (the exact pool /movies browses)
+ *   - series:   /api/catalog/series total (the exact pool /webseries browses)
+ *   - episodes: /api/zeo/meta (every real episode row in the dataset)
+ * No invented data: if an endpoint is unavailable the affected card renders
+ * an em dash.
  */
 
+interface CatalogListTotal {
+  total: number
+}
+
 interface ZeoMeta {
-  movies: number
-  series: number
   episodes: number
 }
 
@@ -32,7 +38,9 @@ export function formatCompact(n: number): string {
 
 export function CatalogStatsStrip() {
   const [channels, setChannels] = useState<number | null>(null)
-  const [zeo, setZeo] = useState<ZeoMeta | null>(null)
+  const [movies, setMovies] = useState<number | null>(null)
+  const [series, setSeries] = useState<number | null>(null)
+  const [episodes, setEpisodes] = useState<number | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -44,12 +52,24 @@ export function CatalogStatsStrip() {
       })
       .catch(() => {})
 
+    fetch("/api/catalog/movies?limit=1")
+      .then((r) => (r.ok ? (r.json() as Promise<CatalogListTotal>) : null))
+      .then((d) => {
+        if (alive && typeof d?.total === "number") setMovies(d.total)
+      })
+      .catch(() => {})
+
+    fetch("/api/catalog/series?limit=1")
+      .then((r) => (r.ok ? (r.json() as Promise<CatalogListTotal>) : null))
+      .then((d) => {
+        if (alive && typeof d?.total === "number") setSeries(d.total)
+      })
+      .catch(() => {})
+
     fetch("/api/zeo/meta")
       .then((r) => (r.ok ? (r.json() as Promise<ZeoMeta>) : null))
       .then((d) => {
-        if (alive && d && typeof d.movies === "number") {
-          setZeo({ movies: d.movies, series: d.series, episodes: d.episodes })
-        }
+        if (alive && typeof d?.episodes === "number") setEpisodes(d.episodes)
       })
       .catch(() => {})
 
@@ -60,9 +80,9 @@ export function CatalogStatsStrip() {
 
   const cards: { label: string; value: number | null }[] = [
     { label: "Channels", value: channels },
-    { label: "Movies", value: zeo?.movies ?? null },
-    { label: "World Series", value: zeo?.series ?? null },
-    { label: "Series Episodes", value: zeo?.episodes ?? null },
+    { label: "Movies", value: movies },
+    { label: "World Series", value: series },
+    { label: "Series Episodes", value: episodes },
   ]
 
   return (

@@ -253,12 +253,15 @@ export interface MovieFacets {
 }
 
 /**
- * Public movies pool for /movies/ — the SAME eligibility the SEO registry
- * applies to movie detail pages (one representative per distinct (title,
- * year), poster present, sane year, name length >= 2, any quality label).
- * Keeping the discovery page on this pool means every card links to a real
- * public detail route and counts always match reality. Keep the gates in
- * sync with buildRegistry() in src/lib/seo/registry.ts (MOVIE_NAME_MIN = 2).
+ * Public movies pool for /movies/ — FULL library scale (owner directive:
+ * every unique movie browsable, not just the poster-complete subset).
+ * One representative per distinct (sort, year) — the other rows are the same
+ * title in additional qualities/sources, they stay reachable inside the app.
+ * Gates kept: name length >= 2 (MOVIE_NAME_MIN). Gates dropped 2026-10-28:
+ * poster-present, quality-label-present, sane-year (yearless titles render
+ * without a year and stay playable; facets only count real years). Detail
+ * URLs still attach only for registry titles (movies-list) — cards without
+ * one open the app player via appUrl. Counts always match the grid.
  */
 const MOVIE_NAME_MIN = 2
 
@@ -288,21 +291,16 @@ function publicMovieWhere(q?: string, cat?: string, lang?: string, year?: number
 }
 
 function publicMovieBase(filter: { sql: string; args: unknown[] }): { sql: string; args: unknown[] } {
-  const saneExpr = `CASE WHEN year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} THEN year ELSE NULL END`
   return {
     sql: `WITH base AS (
        SELECT id, name, sort, year, quality, lang, cat, ext, logo,
-         ${DEDUPE_RANK} AS rn,
-         MAX(CASE WHEN quality IS NOT NULL AND quality != '' THEN quality END) OVER (PARTITION BY sort, year) AS best_quality
+         ${DEDUPE_RANK} AS rn
        FROM movies
      )
      SELECT id, name, sort, year, quality, lang, cat, ext, logo
      FROM base
      WHERE rn = 1
-       AND logo != ''
-       AND ${saneExpr} IS NOT NULL
-       AND LENGTH(TRIM(name)) >= ${MOVIE_NAME_MIN}
-       AND best_quality IS NOT NULL${filter.sql}`,
+       AND LENGTH(TRIM(name)) >= ${MOVIE_NAME_MIN}${filter.sql}`,
     args: filter.args,
   }
 }
@@ -358,7 +356,7 @@ export function movieFacets(): MovieFacets {
     .all(...base.args) as { code: string; count: number }[]
   const years = db
     .prepare(
-      `SELECT year, COUNT(*) AS count FROM (${base.sql}) GROUP BY year ORDER BY year DESC`
+      `SELECT year, COUNT(*) AS count FROM (${base.sql}) WHERE year IS NOT NULL AND year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR} GROUP BY year ORDER BY year DESC`
     )
     .all(...base.args) as { year: number; count: number }[]
   return { categories: cats, languages: langs, years, countries: [] }
@@ -367,12 +365,14 @@ export function movieFacets(): MovieFacets {
 // ---------- public series pool (used by /webseries/) ----------
 
 /**
- * Public series pool for /webseries/ — the SAME eligibility the SEO registry
- * applies to series detail pages (poster + eps > 0 + plausible year + name
- * length >= 3; keep in sync with buildRegistry() in src/lib/seo/registry.ts,
- * SERIES_NAME_MIN). Season counts come from the real episodes table
- * (COUNT(DISTINCT season) per sid); series without episode rows carry
- * seasons: null and never enter a season collection — nothing is invented.
+ * Public series pool for /webseries/ — FULL library scale (owner directive
+ * 2026-10-28). Gates kept: eps > 0 (a series with no episodes has nothing to
+ * play — every listed card must be playable) and name length >= 3
+ * (SERIES_NAME_MIN). Gates dropped: poster-present (missing artwork renders
+ * the gradient title fallback) and the sane-year filter (yearless series
+ * render without a year, sort to the bottom, and never enter the year facet).
+ * Detail URLs still attach only for registry titles — cards without one open
+ * the app player via appUrl. Counts always match the grid.
  */
 const SERIES_NAME_MIN = 3
 
@@ -411,8 +411,7 @@ function publicSeriesPool(): PublicSeriesRow[] {
   const rows = load()
     .prepare(
       `SELECT id, name, year, langs, eps, logo FROM series
-       WHERE logo != '' AND eps > 0
-         AND year IS NOT NULL AND year BETWEEN 1900 AND ${MAX_PLAUSIBLE_YEAR}
+       WHERE eps > 0
          AND LENGTH(TRIM(name)) >= ${SERIES_NAME_MIN}`
     )
     .all() as Array<Omit<PublicSeriesRow, "seasons">>
