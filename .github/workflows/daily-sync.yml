@@ -38,8 +38,27 @@ jobs:
           XTREAM_HOST: ${{ secrets.XTREAM_HOST }}
           XTREAM_USER: ${{ secrets.XTREAM_USER }}
           XTREAM_PASS: ${{ secrets.XTREAM_PASS }}
+          XTREAM_USER_2: ${{ secrets.XTREAM_USER_2 }}
+          XTREAM_PASS_2: ${{ secrets.XTREAM_PASS_2 }}
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: bash scripts/sync_catalog.sh commit
+
+      - name: TMDB enrichment (real synopses into the build-time cache)
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          python3 scripts/export_tmdb_titles.py
+          # no-op (clean skip) when TMDB_API_KEY is not configured
+          python3 scripts/enrich_tmdb.py --cap 1200
+          if [[ -f data/tmdb/enrich.json ]] && ! git diff --quiet -- data/tmdb/enrich.json; then
+            git add data/tmdb/enrich.json
+            git -c user.name="streamplay-sync" -c user.email="sync@streamplay.local" \
+              commit -m "chore(tmdb): daily metadata enrichment $(date -u +%F)"
+            git push origin HEAD
+          else
+            echo "enrichment cache unchanged or absent — nothing to commit"
+          fi
 
       - name: Failure notice
         if: failure()

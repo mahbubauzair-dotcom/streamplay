@@ -20,6 +20,13 @@ IPTV panel (Xtream)                 GitHub Actions (daily 21:30 UTC)
 The workflow lives at `.github/workflows/daily-sync.yml`. It also supports a
 manual run: **GitHub repo → Actions → daily-catalog-sync → Run workflow**.
 
+The IPTV panel rotates lines (they expire independently), so the workflow
+probes all seven lines and uses the **longest-expiry Active line as primary,
+the next as automatic fallback** (`XTREAM_USER`/`XTREAM_PASS` +
+`XTREAM_USER_2`/`XTREAM_PASS_2` — set by `scripts/set_github_secrets.py`).
+After the catalog sync, the same workflow runs the **TMDB enrichment** pass
+(see docs/tmdb.md) — real synopses flow into the build cache.
+
 Safety rails built in:
 
 - **3 fetch retries** with size + `#EXTM3U` header validation.
@@ -38,14 +45,24 @@ The workflow needs 4 repo secrets. Set them under
 **GitHub repo → Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret               | Required | Where to find the value                                             |
-| -------------------- | -------- | ------------------------------------------------------------------- |
-| `XTREAM_HOST`        | yes      | Vercel → StreamPlay → Settings → Environment Variables → `STREAMPLAY_PROVIDER_BASE_URL` (e.g. `http://stream.playbeat.live:8880`) |
-| `XTREAM_USER`        | yes      | same place → `STREAMPLAY_LINE_1_USER`                                |
-| `XTREAM_PASS`        | yes      | same place → `STREAMPLAY_LINE_1_PASS`                                |
-| `VERCEL_DEPLOY_HOOK` | optional | Vercel → Settings → Git → **Create Deploy Hook** (any name) → copy URL. Backup deploy trigger — recommended. |
+| -------------------- | -------- | -------------------------------------------------------------------- |
+| `XTREAM_HOST`        | auto     | set by `scripts/set_github_secrets.py` (from Vercel `STREAMPLAY_PROVIDER_BASE_URL`) |
+| `XTREAM_USER`        | auto     | set by the script — longest-expiry **Active** line, probed live       |
+| `XTREAM_PASS`        | auto     | set by the script                                                     |
+| `XTREAM_USER_2` / `XTREAM_PASS_2` | auto | fallback line, used automatically when the primary fails |
+| `TMDB_API_KEY`       | done     | owner-supplied key — set (2026-10-27)                                 |
+| `VERCEL_DEPLOY_HOOK` | optional | Vercel → Settings → Git → **Create Deploy Hook** → then `VERCEL_DEPLOY_HOOK=<url> python3.13 scripts/set_github_secrets.py` |
 
-*(If the `STREAMPLAY_LINE_*` names differ in your Vercel dashboard, use the
-username/password of the same IPTV line the site streams from.)*
+**All required secrets are already configured (2026-10-27)** — the pipeline
+is live. To re-point lines after panel renewals, re-run:
+
+```
+VERCEL_TOKEN=<vercel-token> GITHUB_TOKEN=<github-token> \
+  python3.13 scripts/set_github_secrets.py
+```
+
+It decrypts the current Vercel env, probes which lines are still Active,
+prefers the longest expiry, and re-seals every secret.
 
 ### Verify it works
 

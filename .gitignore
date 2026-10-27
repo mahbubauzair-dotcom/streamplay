@@ -8,6 +8,8 @@ preview-server.log
 data/zeo/zeo.db
 # raw provider playlist — embeds credentialed stream URLs, NEVER commit
 data/zeo/playlist_plus.m3u
+# derived TMDB work file (the committed artifact is data/tmdb/enrich.json)
+data/tmdb/titles.json
 *.log
 
 # local env files (never commit)

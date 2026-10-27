@@ -98,6 +98,15 @@ export default async function DramaDetailPage({ params }: Params) {
           <div className="min-w-0 flex-1">
             <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.8px] max-[760px]:text-[26px]">{entry.h1}</h1>
             <p className="mt-4 max-w-[640px] text-sm leading-[1.8] text-white/65">{entry.description}</p>
+            {entry.tmdbOverview && (
+              <div className="mt-6 max-w-[640px]">
+                <h2 className="text-sm font-semibold text-white/80">Overview</h2>
+                <p className="mt-2 text-sm leading-[1.8] text-white/65">{entry.tmdbOverview}</p>
+                <p className="mt-2 text-[11px] text-white/35">
+                  Synopsis provided by TMDB (themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
+                </p>
+              </div>
+            )}
             <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
               {series.year ? (
                 <div>

@@ -430,12 +430,19 @@ describe("metadata duplicate audit", () => {
   })
 
   test("fact-derived movie/series copy is flagged for editorial review", () => {
-    // the honesty mechanism itself must stay in place
+    // the honesty mechanism itself must stay in place: every detail entry
+    // carries exactly one of the two provenance warnings — either the
+    // fact-only copy needs editorial review, or the synopsis came from TMDB
+    // and is attributed as third-party metadata (see data/tmdb/enrich.json)
     const reg = buildRegistry()
     const flagged = [...reg.movies, ...reg.series].every((e) =>
-      e.warnings.some((w) => w.includes("editorial review"))
+      e.warnings.some((w) => w.includes("editorial review") || w.includes("synopsis from TMDB"))
     )
+    const tmdbCount = [...reg.movies, ...reg.series].filter((e) =>
+      e.warnings.some((w) => w.includes("synopsis from TMDB"))
+    ).length
     expect(flagged).toBe(true)
+    expect(tmdbCount).toBeGreaterThan(0) // the cache actually wired through
   })
 })
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { isAllowedProxyHost, resolveProxyHeaders } from "@/lib/catalog"
+import { isAllowedMediaOrigin } from "@/lib/origin"
 import {
   fetchLiveManifest,
   fetchWithHops,
@@ -198,6 +199,16 @@ async function handleProviderVia(req: NextRequest, ch: string, token: string) {
 // ---------------------------------------------------------------------------
 
 export async function GET(req: NextRequest) {
+  // Same-origin gate — blocks browser-based clones from hotlinking the relay
+  // (provider credentials stay server-side regardless; this protects the
+  // relay itself and our line capacity). See src/lib/origin.ts.
+  if (!isAllowedMediaOrigin(req.headers.get("origin"), req.headers.get("referer"), req.headers.get("host"))) {
+    return NextResponse.json(
+      { error: "Cross-origin streaming is not allowed" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    )
+  }
+
   const sp = req.nextUrl.searchParams
   const ch = sp.get("ch") ?? ""
   const rawUrl = sp.get("u") ?? ""

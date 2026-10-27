@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getLogoHosts } from "@/lib/catalog"
 import { getVodLogoHosts } from "@/lib/zeo"
+import { isAllowedMediaOrigin } from "@/lib/origin"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -41,6 +42,11 @@ function cachePut(url: string, entry: CacheEntry) {
 }
 
 export async function GET(req: NextRequest) {
+  // Same-origin gate — same relay-protection model as the stream proxies
+  // (posters are public, but a clone must not freeload on our bandwidth).
+  if (!isAllowedMediaOrigin(req.headers.get("origin"), req.headers.get("referer"), req.headers.get("host"))) {
+    return NextResponse.json({ error: "Cross-origin use is not allowed" }, { status: 403 })
+  }
   const raw = req.nextUrl.searchParams.get("u") ?? ""
   let target: URL
   try {

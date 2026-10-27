@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { resolveVodStream } from "@/lib/zeo"
+import { isAllowedMediaOrigin } from "@/lib/origin"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -51,6 +52,15 @@ function upstreamUrl(server: string, kind: "movie" | "ep", id: number, ext: stri
 }
 
 export async function GET(req: NextRequest) {
+  // Same-origin gate: browser-based clones/hotlinkers are rejected before any
+  // upstream work (see src/lib/origin.ts for the threat model).
+  if (!isAllowedMediaOrigin(req.headers.get("origin"), req.headers.get("referer"), req.headers.get("host"))) {
+    return NextResponse.json(
+      { error: "Cross-origin streaming is not allowed" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    )
+  }
+
   const sp = req.nextUrl.searchParams
   const kind = sp.get("kind") === "ep" ? "ep" : sp.get("kind") === "movie" ? "movie" : null
   const id = Number(sp.get("id"))

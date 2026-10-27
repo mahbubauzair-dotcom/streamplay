@@ -37,6 +37,35 @@ export const CATEGORY_MIN_MEMBERS = 12;
 
 const SYNOPSIS_WARNING =
   "no synopsis field in source catalog — description generated from verified facts only; needs editorial review";
+const TMDB_SYNOPSIS_WARNING =
+  "synopsis from TMDB (third-party metadata, attributed on the page)";
+
+// ---------- TMDB enrichment cache (build-time; data/tmdb/enrich.json) ----------
+
+const gTmdb = globalThis as unknown as {
+  __spTmdbCache?: Record<string, { overview: string | null; tmdb?: number }>;
+};
+
+function tmdbEnrichment(kind: "movie" | "series", id: number): { overview: string; tmdbId: number } | null {
+  if (!gTmdb.__spTmdbCache) {
+    try {
+      gTmdb.__spTmdbCache = JSON.parse(
+        fs.readFileSync(path.join(process.cwd(), "data", "tmdb", "enrich.json"), "utf8")
+      );
+    } catch {
+      gTmdb.__spTmdbCache = {}; // no cache file — enrichment simply absent
+    }
+  }
+  const cache = gTmdb.__spTmdbCache;
+  const hit = cache ? cache[`${kind}/${id}`] : undefined;
+  return hit && hit.overview ? { overview: hit.overview, tmdbId: hit.tmdb ?? 0 } : null;
+}
+
+function trimSentence(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 20)).trimEnd() + "…";
+}
 
 // ---------- row shapes ----------
 
@@ -91,6 +120,10 @@ export interface RegistryEntry {
   eps?: number;
   channelId?: string;
   categoryKey?: string;
+  /** Real synopsis from TMDB (build-time enrichment, attributed on page). */
+  tmdbOverview?: string;
+  /** TMDB numeric id when confidently matched. */
+  tmdbId?: number;
 }
 
 /**
@@ -182,46 +215,51 @@ function eraLike(cat: string): boolean {
 
 // ---------- metadata builders (deterministic from verified inputs) ----------
 
-function movieMeta(m: MovieRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> {
+function movieMeta(m: MovieRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> & { _tmdb?: { overview: string; tmdbId: number } } {
   const year = saneYear(m.year);
   const yPart = year ? ` (${year})` : "";
+  const tmdb = tmdbEnrichment("movie", m.id);
   const genre = m.cat && !eraLike(m.cat) ? m.cat : null;
   // Verified facts only: genre / language / quality come from catalog fields.
   // The invitation is deliberately "explore details / check availability" —
   // the catalogue cannot promise per-item playability (spec Part 2).
+  // With a confident TMDB match, the real synopsis leads the description.
   const bits: string[] = [];
   if (genre) bits.push(`a ${genre} movie`);
   if (m.lang) bits.push(`audio in ${m.lang}`);
   if (m.quality) bits.push(`listed with ${m.quality} streaming quality`);
   const fact = bits.length ? bits.join(", ") : "with full details from the StreamPlay catalogue";
+  const description = tmdb
+    ? `${trimSentence(tmdb.overview, 118)} Watch ${m.name}${yPart} on StreamPlay.`
+    : `Explore ${m.name}${yPart} on StreamPlay — ${fact}. Open the movie page to see details and check viewing availability in the catalogue.`;
   return {
     title: `${m.name}${yPart} | StreamPlay`.slice(0, 160),
-    description: `Explore ${m.name}${yPart} on StreamPlay — ${fact}. Open the movie page to see details and check viewing availability in the catalogue.`.replace(
-      /\s+/g,
-      " "
-    ),
+    description: description.replace(/\s+/g, " "),
     h1: `${m.name}${yPart}`,
     focusKeyword: `${m.name}${year ? ` ${year}` : ""}`.toLowerCase(),
+    ...(tmdb ? { _tmdb: tmdb } : {}),
   };
 }
 
-function seriesMeta(s: SeriesRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> {
+function seriesMeta(s: SeriesRec): Pick<RegistryEntry, "title" | "description" | "h1" | "focusKeyword"> & { _tmdb?: { overview: string; tmdbId: number } } {
   const year = saneYear(s.year);
   const yPart = year ? ` (${year})` : "";
+  const tmdb = tmdbEnrichment("series", s.id);
   // "Episodes" in the title only when episode data actually exists (spec).
   const hasEps = s.eps > 0;
   const seasonWord = s.seasons === 1 ? "season" : "seasons";
   const epWord = s.eps === 1 ? "episode" : "episodes";
   const langPart = s.langs ? ` Available in ${s.langs}.` : "";
   const epsPart = hasEps ? ` The catalogue lists ${s.eps} ${epWord} across ${s.seasons} ${seasonWord}.` : "";
+  const description = tmdb
+    ? `${trimSentence(tmdb.overview, 110)} Browse ${s.name}${yPart} episodes on StreamPlay.`
+    : `Discover ${s.name}${yPart} on StreamPlay.${epsPart}${langPart} Open the series page to browse details and check viewing availability.`;
   return {
     title: `${s.name}${yPart} – Series${hasEps ? " & Episodes" : ""} | StreamPlay`.slice(0, 160),
-    description: `Discover ${s.name}${yPart} on StreamPlay.${epsPart}${langPart} Open the series page to browse details and check viewing availability.`.replace(
-      /\s+/g,
-      " "
-    ),
+    description: description.replace(/\s+/g, " "),
     h1: `${s.name}${yPart}`,
     focusKeyword: `${s.name}${year ? ` ${year}` : ""}`.toLowerCase(),
+    ...(tmdb ? { _tmdb: tmdb } : {}),
   };
 }
 
@@ -335,16 +373,18 @@ function proxiedImage(u: string | null): string | null {
 function movieEntry(m: MovieRec): RegistryEntry {
   const slug = `${slugify(m.name)}-${m.id}`;
   const meta = movieMeta(m);
+  const { _tmdb, ...rest } = meta;
   return {
     kind: "movie",
     slug,
     url: `/movies/${slug}/`,
     canonical: absoluteUrl(`/movies/${slug}/`),
-    ...meta,
+    ...rest,
+    ...(_tmdb ? { tmdbOverview: _tmdb.overview, tmdbId: _tmdb.tmdbId } : {}),
     ogImage: proxiedImage(m.logo || null),
     indexable: true,
-    sourceFields: ["name", "year", "cat", "lang", "quality", "ext", "logo"],
-    warnings: [SYNOPSIS_WARNING],
+    sourceFields: ["name", "year", "cat", "lang", "quality", "ext", "logo", ...(_tmdb ? ["tmdb-overview"] : [])],
+    warnings: [_tmdb ? TMDB_SYNOPSIS_WARNING : SYNOPSIS_WARNING],
     movieId: m.id,
   };
 }
@@ -352,16 +392,18 @@ function movieEntry(m: MovieRec): RegistryEntry {
 function seriesEntry(s: SeriesRec): RegistryEntry {
   const slug = `${slugify(s.name)}-${s.id}`;
   const meta = seriesMeta(s);
+  const { _tmdb, ...rest } = meta;
   return {
     kind: "series",
     slug,
     url: `/webseries/${slug}/`,
     canonical: absoluteUrl(`/webseries/${slug}/`),
-    ...meta,
+    ...rest,
+    ...(_tmdb ? { tmdbOverview: _tmdb.overview, tmdbId: _tmdb.tmdbId } : {}),
     ogImage: proxiedImage(s.logo || null),
     indexable: true,
-    sourceFields: ["name", "year", "langs", "eps", "seasons", "logo"],
-    warnings: [SYNOPSIS_WARNING],
+    sourceFields: ["name", "year", "langs", "eps", "seasons", "logo", ...(_tmdb ? ["tmdb-overview"] : [])],
+    warnings: [_tmdb ? TMDB_SYNOPSIS_WARNING : SYNOPSIS_WARNING],
     seriesId: s.id,
     eps: s.eps,
   };
@@ -388,16 +430,18 @@ function channelEntry(c: ChannelRec): RegistryEntry {
 function dramaEntry(s: SeriesRec): RegistryEntry {
   const slug = `${slugify(s.name)}-${s.id}`;
   const meta = seriesMeta(s);
+  const { _tmdb, ...rest } = meta;
   return {
     kind: "series",
     slug,
     url: `/drama/${slug}/`,
     canonical: absoluteUrl(`/drama/${slug}/`),
-    ...meta,
+    ...rest,
+    ...(_tmdb ? { tmdbOverview: _tmdb.overview, tmdbId: _tmdb.tmdbId } : {}),
     ogImage: proxiedImage(s.logo || null),
     indexable: true,
-    sourceFields: ["name", "year", "langs", "eps", "seasons", "logo"],
-    warnings: [SYNOPSIS_WARNING],
+    sourceFields: ["name", "year", "langs", "eps", "seasons", "logo", ...(_tmdb ? ["tmdb-overview"] : [])],
+    warnings: [_tmdb ? TMDB_SYNOPSIS_WARNING : SYNOPSIS_WARNING],
     seriesId: s.id,
     eps: s.eps,
   };
