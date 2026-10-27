@@ -14,10 +14,44 @@ import "server-only"
  * block any foreign cross-origin caller. `Origin: null` (sandboxed frames,
  * certain redirects) is blocked — the app never produces it.
  *
+ * Trusted viewer surfaces: the IM chat preview proxies render the site from
+ * session-scoped subdomains (e.g. preview-chat-<id>.space-z.ai). Those are
+ * first-party viewing surfaces provided for the owner — not clones — so
+ * requests whose Origin/Referer/Host resolves to a trusted suffix bypass the
+ * foreign-origin block. Override/extend via MEDIA_TRUSTED_ORIGIN_SUFFIXES
+ * (comma-separated domain suffixes).
+ *
  * Deliberately honest scope: this stops browser-based hotlinking/clones.
  * Server-side pullers that send no headers cannot be distinguished from
  * native players — that residual risk is documented in docs/privacy.md.
  */
+
+// lazy so env overrides (tests, runtime config) are always honored
+function trustedOriginSuffixes(): string[] {
+  return (process.env.MEDIA_TRUSTED_ORIGIN_SUFFIXES ?? ".space-z.ai")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .map((s) => (s.startsWith(".") ? s : `.${s}`))
+}
+
+const hostOf = (value: string | null | undefined): string | null => {
+  if (!value) return null
+  try {
+    return new URL(value).hostname.toLowerCase()
+  } catch {
+    // bare host values (e.g. the Host header "example.com:443")
+    const bare = value.split(":")[0].toLowerCase()
+    return /^[a-z0-9.-]+$/.test(bare) ? bare : null
+  }
+}
+
+function isTrustedSurfaceHost(host: string | null | undefined): boolean {
+  if (!host) return false
+  const h = host.toLowerCase()
+  // leading-dot suffix keeps lookalikes ("evil-space-z.ai", "space-z.ai.evil.example") out
+  return trustedOriginSuffixes().some((s) => h === s.slice(1) || h.endsWith(s))
+}
 
 export function isAllowedMediaOrigin(
   originHeader: string | null,
@@ -43,13 +77,15 @@ export function isAllowedMediaOrigin(
     hosts.add("127.0.0.1")
   }
 
-  const hostOf = (value: string | null): string | null => {
-    if (!value) return null
-    try {
-      return new URL(value).hostname.toLowerCase()
-    } catch {
-      return null
-    }
+  // trusted viewer surfaces (IM chat preview proxies) bypass the gate —
+  // checked on all three headers so it holds no matter how the preview
+  // proxy forwards Host/Referer/Origin
+  if (
+    isTrustedSurfaceHost(hostOf(originHeader)) ||
+    isTrustedSurfaceHost(hostOf(refererHeader)) ||
+    isTrustedSurfaceHost(reqHost)
+  ) {
+    return true
   }
 
   if (originHeader != null) {

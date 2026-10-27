@@ -58,4 +58,37 @@ describe("isAllowedMediaOrigin", () => {
   test("port stripped from Host comparison (standard ports only via URL hostname)", () => {
     expect(isAllowedMediaOrigin(`https://${HOST}:443`, null, `${HOST}:443`)).toBe(true)
   })
+
+  // ---------- trusted viewer surfaces (IM chat preview proxies) ----------
+
+  const PREVIEW = "preview-chat-91747cd4-0bfb-4b04-a860-aa9171b5c95d.space-z.ai"
+
+  test("preview-proxy Referer (no Origin, images) — allowed", () => {
+    expect(isAllowedMediaOrigin(null, `https://${PREVIEW}/movies/`, HOST)).toBe(true)
+  })
+
+  test("preview-proxy Origin — allowed", () => {
+    expect(isAllowedMediaOrigin(`https://${PREVIEW}`, null, HOST)).toBe(true)
+  })
+
+  test("preview-proxy preserved as request Host — allowed", () => {
+    expect(isAllowedMediaOrigin(null, `https://${PREVIEW}/movies/`, PREVIEW)).toBe(true)
+  })
+
+  test("lookalike domains NOT trusted (leading-dot suffix guard)", () => {
+    expect(isAllowedMediaOrigin("https://evil-space-z.ai", null, HOST)).toBe(false)
+    expect(isAllowedMediaOrigin(null, "https://space-z.ai.evil.example/", HOST)).toBe(false)
+    expect(isAllowedMediaOrigin("https://phishing-space-z.ai.example", null, HOST)).toBe(false)
+  })
+
+  test("trusted suffix can be overridden via MEDIA_TRUSTED_ORIGIN_SUFFIXES", () => {
+    process.env.MEDIA_TRUSTED_ORIGIN_SUFFIXES = ".my-preview.example, .other.example"
+    try {
+      expect(isAllowedMediaOrigin(null, "https://abc.my-preview.example/movies/", HOST)).toBe(true)
+      // default .space-z.ai no longer applies once overridden
+      expect(isAllowedMediaOrigin(null, `https://${PREVIEW}/movies/`, HOST)).toBe(false)
+    } finally {
+      delete process.env.MEDIA_TRUSTED_ORIGIN_SUFFIXES
+    }
+  })
 })
