@@ -746,3 +746,18 @@ Work Log:
 
 Stage Summary:
 - Commit f1fea12 deployed. Homepage: Trending Now removed; Live TV rail now uses uniform poster-size cards consistent with Movies/Series rails.
+
+---
+Task ID: 39
+Agent: main (Z.ai)
+Task: "fix the /movies, /webseries page" — posters broken in owner's screenshots (viewed via preview-chat-*.space-z.ai)
+
+Work Log:
+- Diagnosed screenshots: posters on /movies + /webseries rendered as alt-text/title fallbacks; sidebar counts (1,459 / 5,599) consistent — NOT the issue
+- Root cause: media-relay same-origin gate (isAllowedMediaOrigin, commit 4970077) accepts only the deployment host + NEXT_PUBLIC_SITE_URL; owner browses through the IM chat preview proxy (preview-chat-<session>.space-z.ai) whose Referer/Host are foreign → /api/logo-proxy 403 → every poster fails. Production direct access was always fine (server-side curl 200 image/webp)
+- Fix: isAllowedMediaOrigin now treats trusted viewer-surface suffixes as same-trust (default ".space-z.ai", env MEDIA_TRUSTED_ORIGIN_SUFFIXES, lazy read). Leading-dot suffix match blocks lookalikes (evil-space-z.ai etc.). Shared by all three relays (logo-proxy/stream-proxy/zeo-vod) so preview playback works too
+- Tests: +5 cases (preview Referer/Origin/Host allowed; 3 lookalikes blocked; env override honored) — suite 230/230, tsc src clean
+- Verified locally: preview Referer → 200 image/webp, clone Referer → 403. Deployed 696cc49; production: preview referer on uncached real poster → 200, clone referer on uncached URL → 403 (cached URLs are served by Vercel edge without invoking the function — posters are public by design; the expensive stream relays keep the gate on every miss)
+
+Stage Summary:
+- Commit 696cc49 deployed. Posters now load on /movies, /webseries and everywhere else when the owner views the site through chat preview domains; clone hotlink protection preserved.
